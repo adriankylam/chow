@@ -242,3 +242,31 @@ test('find a photo: reads the source page\'s recipe image and keeps it', async (
   } finally { globalThis.fetch = realFetch; }
   assert.ok(env);
 });
+
+test('find a photo: a page without the recipe (a block page) gives no logo; shared pictures are found', async () => {
+  const { env, api } = await setup();
+  const a = (await api('POST', '/api/v1/recipes', { ...PANCAKES, name: 'A', sourceUrl: 'https://blocked.example.com/a' })).data.recipe;
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const u = String(url.url || url);
+    if (u.includes('blocked.example.com')) return new Response('<html><head><meta property="og:image" content="https://blocked.example.com/logo.png"></head><body>Access denied</body></html>', { headers: { 'content-type': 'text/html' } });
+    return new Response('nope', { status: 404 });
+  };
+  try {
+    const r = await api('POST', `/api/v1/recipes/${a.id}/find-photo`, {});
+    assert.equal(r.status, 422);
+    assert.equal(r.data.code, 'blocked');
+  } finally { globalThis.fetch = realFetch; }
+  // Two recipes with the very same picture, one with its own.
+  const b = (await api('POST', '/api/v1/recipes', { ...PANCAKES, name: 'B' })).data.recipe;
+  const c = (await api('POST', '/api/v1/recipes', { ...PANCAKES, name: 'C' })).data.recipe;
+  const logo = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 9, 9, 9]);
+  await api('PUT', `/api/v1/recipes/${a.id}/image`, logo, { 'content-type': 'image/jpeg' });
+  await api('PUT', `/api/v1/recipes/${b.id}/image`, logo, { 'content-type': 'image/jpeg' });
+  await api('PUT', `/api/v1/recipes/${c.id}/image`, new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1]), { 'content-type': 'image/jpeg' });
+  const s = await api('GET', '/api/v1/photos/shared');
+  assert.equal(s.status, 200, JSON.stringify(s.data));
+  assert.equal(s.data.groups.length, 1);
+  assert.deepEqual(s.data.groups[0].recipes.map((x) => x.name).sort(), ['A', 'B']);
+  assert.ok(env);
+});
