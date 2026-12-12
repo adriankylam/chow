@@ -117,47 +117,80 @@ export async function renderOrganise(main, { tab }) {
   const off = onChange(() => { if (!main.contains(body)) return off(); if (tab !== 'tidy' && tab !== 'clean') draw(); });
 }
 
+// Tick boxes for a list, all unticked to start, with "All" and "None". keys: what each row
+// stands for; row(key, box) draws one row around its box. -> { el, picked, set(keys, on) }
+function ticks(keys, row, { chips = false, scroll = false, disabled = false, onChange = () => {} } = {}) {
+  const picked = new Set();
+  const boxes = new Map();
+  const set = (list, on) => { for (const k of list) { if (on) picked.add(k); else picked.delete(k); const b = boxes.get(k); if (b) b.checked = on; } onChange(picked); };
+  const items = keys.map((k) => {
+    const box = h('input', { type: 'checkbox', disabled, onchange: (e) => set([k], e.target.checked) });
+    boxes.set(k, box);
+    return row(k, box);
+  });
+  const el = h('div', null,
+    keys.length > 1 && !disabled ? allNone(() => set(keys, true), () => set(keys, false)) : null,
+    h('div', { class: `${chips ? 'ch-chips' : 'ch-table'}${scroll ? ' ch-scrollbox' : ''}` }, items));
+  return { el, picked, set };
+}
+
+function allNone(all, none) {
+  return h('div', { class: 'ch-allnone small' }, 'Select ',
+    h('button', { type: 'button', class: 'linkish', onclick: all }, 'all'), ' · ',
+    h('button', { type: 'button', class: 'linkish', onclick: none }, 'none'));
+}
+
 async function drawTidy(body, editor) {
   body.replaceChildren(h('p', { class: 'muted' }, 'Looking for things no recipe uses…'));
   let u;
   try { u = await api('GET', '/api/v1/unused'); } catch (e) { body.replaceChildren(h('p', { class: 'muted' }, e.message)); return; }
   const groups = [['Categories, tags and tools', 'orgs', u.orgs], ['Ingredients', 'foods', u.foods], ['Units', 'units', u.units]];
-  const picked = new Set();
+  const lists = [];
   body.replaceChildren(
     photoFinder(editor),
     h('h3', null, 'Unused'),
     h('p', { class: 'muted' }, 'These aren\'t used by any recipe. Tick the ones to delete.'),
-    ...groups.map(([label, table, rows]) => h('section', null, h('h3', null, `${label} (${rows.length})`),
-      rows.length ? h('div', { class: 'ch-chips' }, rows.map((r) => h('label', { class: 'ch-chip' }, h('input', { type: 'checkbox', disabled: !editor, onchange: (e) => { const k = `${table}/${r.id}`; if (e.target.checked) picked.add(k); else picked.delete(k); } }), r.name))) : h('p', { class: 'muted small' }, 'All used.'))),
+    ...groups.map(([label, table, rows]) => {
+      const t = ticks(rows.map((r) => `${table}/${r.id}`), (k, box) => h('label', { class: 'ch-chip' }, box, rows.find((r) => `${table}/${r.id}` === k).name), { chips: true, disabled: !editor });
+      lists.push(t);
+      return h('section', null, h('h3', null, `${label} (${rows.length})`), rows.length ? t.el : h('p', { class: 'muted small' }, 'All used.'));
+    }),
     editor ? h('button', { type: 'button', class: 'btn danger', onclick: async () => {
-      if (!picked.size) return toast('Tick something first');
-      if (!(await confirm(`Delete ${picked.size} unused item${picked.size === 1 ? '' : 's'}?`, 'No recipe uses them.', { ok: 'Delete', danger: true }))) return;
+      const picked = lists.flatMap((t) => [...t.picked]);
+      if (!picked.length) return toast('Tick something first');
+      if (!(await confirm(`Delete ${picked.length} unused item${picked.length === 1 ? '' : 's'}?`, 'No recipe uses them.', { ok: 'Delete', danger: true }))) return;
       for (const k of picked) await api('DELETE', `/api/v1/${k}`).catch(() => null);
       await sync().catch(() => null);
       drawTidy(body, editor);
     } }, icon('trash'), 'Delete ticked') : null);
 }
 
-// Recipes with no photo: look on each one's source page, one recipe at a time.
+// Recipes with no photo: look on each ticked one's source page, one recipe at a time.
 function photoFinder(editor) {
   const missing = () => [...lib.recipes.values()].filter((r) => !r.image).sort((a, b) => a.name.localeCompare(b.name));
   const box = h('section', { class: 'ch-photofind' });
   let running = false;
   let stop = false;
+  let picked = new Set();
   const draw = (note, misses = []) => {
     const list = missing();
+    const go = h('button', { type: 'button', class: 'btn primary', disabled: true, onclick: () => run() }, icon('camera'), 'Find photos');
+    const label = (n) => { go.disabled = !n; go.replaceChildren(icon('camera'), n ? `Find photos for ${n}` : 'Tick recipes first'); };
+    const t = ticks(list.map((r) => r.id), (id, b) => { const r = lib.recipes.get(id); return h('label', { class: 'ch-trow' }, b, h('span', { class: 'ch-grow' }, r.name)); },
+      { scroll: true, disabled: !editor || running, onChange: (p) => { picked = p; label(p.size); } });
+    if (!running) picked = t.picked;
+    label(picked.size);
     box.replaceChildren(
       h('h3', null, `Recipes without a photo (${list.length})`),
-      list.length ? h('p', { class: 'muted' }, 'Chow can fetch the photo from each recipe\'s web page, if it has one.') : h('p', { class: 'muted small' }, 'Every recipe has a photo.'),
+      list.length ? h('p', { class: 'muted' }, 'Chow can fetch the photo from each recipe\'s web page, if it has one. Tick the ones to look for.') : h('p', { class: 'muted small' }, 'Every recipe has a photo.'),
       note ? h('p', { class: 'small', role: 'status' }, note) : null,
-      editor && list.length ? h('div', { class: 'ch-row' },
-        running ? h('button', { type: 'button', class: 'btn', onclick: () => { stop = true; } }, 'Stop')
-          : h('button', { type: 'button', class: 'btn primary', onclick: () => run() }, icon('camera'), `Find photos for ${list.length}`)) : null,
+      list.length && !running ? t.el : null,
+      editor && list.length ? h('div', { class: 'ch-row' }, running ? h('button', { type: 'button', class: 'btn', onclick: () => { stop = true; } }, 'Stop') : go) : null,
       misses.length ? h('details', null, h('summary', { class: 'small' }, `${misses.length} not found`),
         h('ul', { class: 'ch-list small' }, misses.map(([r, why]) => h('li', null, h('a', { href: `#/r/${r.slug}` }, r.name), h('span', { class: 'muted' }, ` · ${why}`))))) : null);
   };
   const run = async () => {
-    const list = missing();
+    const list = missing().filter((r) => picked.has(r.id));
     running = true; stop = false;
     let found = 0;
     const misses = [];
@@ -168,11 +201,12 @@ function photoFinder(editor) {
         const out = await api('POST', `/api/v1/recipes/${r.id}/find-photo`, {});
         if (out.image) { found++; lib.recipes.set(r.id, { ...lib.recipes.get(r.id), image: out.image }); }
       } catch (e) {
-        if (e.code === 'paused') { misses.push([r, e.message]); break; }
         misses.push([r, e.message]);
+        if (e.code === 'paused') break;
       }
     }
     running = false;
+    picked = new Set();
     await sync().catch(() => null);
     draw(`${stop ? 'Stopped. ' : ''}Found ${found} photo${found === 1 ? '' : 's'}.`, misses);
     drawShared();
@@ -186,22 +220,27 @@ function photoFinder(editor) {
     try { groups = (await api('GET', '/api/v1/photos/shared')).groups || []; } catch { return; }
     const recipes = groups.flatMap((g) => g.recipes);
     if (!recipes.length) return shared.replaceChildren();
+    const btn = h('button', { type: 'button', class: 'btn danger', disabled: true }, icon('trash'), 'Tick pictures first');
+    const t = ticks(recipes.map((r) => r.id), (id, b) => { const r = recipes.find((x) => x.id === id); return h('label', { class: 'ch-trow' }, b, h('span', { class: 'ch-grow' }, h('a', { href: `#/r/${r.slug}`, onclick: (e) => e.stopPropagation() }, r.name))); },
+      { scroll: true, disabled: !editor, onChange: (p) => { btn.disabled = !p.size; btn.replaceChildren(icon('trash'), p.size ? `Remove ${p.size} picture${p.size === 1 ? '' : 's'}` : 'Tick pictures first'); } });
+    btn.onclick = async () => {
+      btn.disabled = true;
+      const ids = [...t.picked];
+      for (const id of ids) {
+        await api('DELETE', `/api/v1/recipes/${id}/image`).catch(() => null);
+        const x = lib.recipes.get(id);
+        if (x) lib.recipes.set(id, { ...x, image: null });
+      }
+      await sync().catch(() => null);
+      toast(`Removed ${ids.length} picture${ids.length === 1 ? '' : 's'}`);
+      draw();
+      drawShared();
+    };
     shared.replaceChildren(h('section', { class: 'ch-photofind' },
       h('h3', null, `Same picture on several recipes (${recipes.length})`),
-      h('p', { class: 'muted' }, 'These recipes all have the very same picture, usually a website\'s logo rather than the dish.'),
-      h('details', null, h('summary', { class: 'small' }, 'Show them'), h('ul', { class: 'ch-list small' }, recipes.map((r) => h('li', null, h('a', { href: `#/r/${r.slug}` }, r.name))))),
-      editor ? h('button', { type: 'button', class: 'btn danger', onclick: async (e) => {
-        e.currentTarget.disabled = true;
-        for (const r of recipes) {
-          await api('DELETE', `/api/v1/recipes/${r.id}/image`).catch(() => null);
-          const x = lib.recipes.get(r.id);
-          if (x) lib.recipes.set(r.id, { ...x, image: null });
-        }
-        await sync().catch(() => null);
-        toast(`Removed ${recipes.length} picture${recipes.length === 1 ? '' : 's'}`);
-        draw();
-        drawShared();
-      } }, icon('trash'), `Remove these ${recipes.length} pictures`) : null));
+      h('p', { class: 'muted' }, 'These recipes all have the very same picture, usually a website\'s logo rather than the dish. Tick the ones to remove.'),
+      t.el,
+      editor ? h('div', { class: 'ch-row' }, btn) : null));
   };
   drawShared();
   return wrap;
@@ -231,7 +270,8 @@ function cleanSuggestions() {
 
 function drawClean(body, editor) {
   const all = cleanSuggestions();
-  const off = new Set();
+  const on = new Set();
+  const boxes = new Map();
   const sections = [
     ['food', 'Ingredients that are the same thing', 'Plurals, capitals and words like "chopped" or "large" are merged into one ingredient. The extra words move to each recipe\'s ingredient note, so nothing is lost.'],
     ['org', 'Tags, categories and tools written two ways', ''],
@@ -239,10 +279,12 @@ function drawClean(body, editor) {
     ['caps', 'Names without a capital letter', ''],
   ];
   const status = h('p', { class: 'small', role: 'status' });
-  const apply = h('button', { type: 'button', class: 'btn primary', disabled: !editor || !all.length }, icon('check'), `Apply ${all.length} change${all.length === 1 ? '' : 's'}`);
-  const count = () => { const n = all.length - off.size; apply.textContent = `Apply ${n} change${n === 1 ? '' : 's'}`; apply.disabled = !editor || !n; };
+  const apply = h('button', { type: 'button', class: 'btn primary', disabled: true }, icon('check'), 'Tick changes first');
+  const count = () => { const n = on.size; apply.replaceChildren(icon('check'), n ? `Apply ${n} change${n === 1 ? '' : 's'}` : 'Tick changes first'); apply.disabled = !editor || !n; };
+  const set = (idx, v) => { for (const i of idx) { if (v) on.add(i); else on.delete(i); const b = boxes.get(i); if (b) b.checked = v; } count(); };
+  const everything = all.map((x, i) => i);
   apply.onclick = async () => {
-    const todo = all.filter((x, i) => !off.has(i));
+    const todo = all.filter((x, i) => on.has(i));
     apply.disabled = true;
     let done = 0;
     const errors = [];
@@ -252,22 +294,27 @@ function drawClean(body, editor) {
       done++;
     }
     await sync().catch(() => null);
-    toast(errors.length ? `Done, with ${errors.length} problem${errors.length === 1 ? '' : 's'}` : 'All cleaned up');
+    toast(errors.length ? `Done, with ${errors.length} problem${errors.length === 1 ? '' : 's'}` : 'Done');
     drawClean(body, editor);
     if (errors.length) body.prepend(h('p', { class: 'ch-callout' }, errors.slice(0, 5).join(' · ')));
   };
   body.replaceChildren(
-    all.length ? h('p', { class: 'muted' }, 'Chow found these. Untick anything that isn\'t right, then apply.') : h('p', { class: 'muted' }, 'Nothing to clean up. Every ingredient, tag and unit has one name.'),
+    all.length ? h('p', { class: 'muted' }, 'Chow found these. Tick the changes you want, then apply.') : h('p', { class: 'muted' }, 'Nothing to clean up. Every ingredient, tag and unit has one name.'),
+    all.length > 1 && editor ? allNone(() => set(everything, true), () => set(everything, false)) : null,
     ...sections.map(([kind, title, note]) => {
       const rows = all.map((x, i) => [x, i]).filter(([x]) => x.kind === kind);
       if (!rows.length) return null;
+      const idx = rows.map(([, i]) => i);
       return h('section', { class: 'ch-clean' }, h('h3', null, `${title} (${rows.length})`), note ? h('p', { class: 'muted small' }, note) : null,
-        h('div', { class: 'ch-table' }, rows.map(([x, i]) => h('label', { class: 'ch-trow' },
-          h('input', { type: 'checkbox', checked: true, disabled: !editor, onchange: (e) => { if (e.target.checked) off.delete(i); else off.add(i); count(); } }),
-          h('span', { class: 'ch-grow' }, x.text),
-          x.kind === 'food' && x.n ? h('span', { class: 'muted small' }, `${x.n} use${x.n === 1 ? '' : 's'}`) : null))));
+        rows.length > 1 && editor ? allNone(() => set(idx, true), () => set(idx, false)) : null,
+        h('div', { class: 'ch-table' }, rows.map(([x, i]) => {
+          const b = h('input', { type: 'checkbox', disabled: !editor, onchange: (e) => set([i], e.target.checked) });
+          boxes.set(i, b);
+          return h('label', { class: 'ch-trow' }, b, h('span', { class: 'ch-grow' }, x.text),
+            x.kind === 'food' && x.n ? h('span', { class: 'muted small' }, `${x.n} use${x.n === 1 ? '' : 's'}`) : null);
+        })));
     }),
-    all.length && editor ? h('div', { class: 'ch-row' }, apply, status) : null);
+    all.length && editor ? h('div', { class: 'ch-row ch-sticky-foot' }, apply, status) : null);
 }
 
 async function applyOne(x) {
