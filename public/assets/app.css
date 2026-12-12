@@ -450,3 +450,10 @@ button.ch-hero-find:hover { color: var(--mini-text); border-color: var(--mini-ac
 .ch-photofind { margin-bottom: 20px; }
 .ch-clean { margin-bottom: 20px; }
 .ch-clean .ch-trow { cursor: pointer; gap: 10px; }
+/* Select all / none above a list of tick boxes. */
+.ch-allnone { color: var(--mini-muted); margin: 4px 0 8px; }
+.linkish { background: none; border: 0; padding: 0; font: inherit; color: var(--mini-accent); cursor: pointer; text-decoration: none; }
+.linkish:hover { text-decoration: underline; }
+.ch-scrollbox { max-height: 320px; overflow: auto; border: 1px solid var(--mini-line); border-radius: 10px; padding: 4px 10px; margin-bottom: 10px; }
+.ch-scrollbox .ch-trow { cursor: pointer; gap: 10px; }
+.ch-sticky-foot { position: sticky; bottom: 0; background: var(--mini-bg); padding: 10px 0; border-top: 1px solid var(--mini-line); }
