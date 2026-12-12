@@ -52,6 +52,8 @@ export const householdRoutes = {
       if (p.view !== undefined) prefs.view = ['cards', 'list'].includes(p.view) ? p.view : 'cards';
       if (p.sort !== undefined) prefs.sort = clean(p.sort, 20);
       if (p.wake !== undefined) prefs.wake = !!p.wake;
+      if (p.planMode !== undefined) prefs.planMode = p.planMode === 'month' ? 'month' : 'week';
+      if (p.listMode !== undefined) prefs.listMode = p.listMode === 'recipe' ? 'recipe' : 'aisle';
     }
     const name = b.name !== undefined ? clean(b.name, 80) : ctx.user.name;
     await env.DB.prepare('UPDATE users SET name = ?, prefs = ? WHERE email = ?').bind(name, JSON.stringify(prefs), ctx.user.email).run();

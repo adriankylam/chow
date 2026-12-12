@@ -1,0 +1,240 @@
+// Small DOM and network helpers for the Chow web app (no framework, no build step).
+
+export function h(tag, attrs, ...kids) {
+  const el = document.createElement(tag);
+  if (attrs) {
+    for (const [k, v] of Object.entries(attrs)) {
+      if (v == null || v === false) continue;
+      if (k === 'class') el.className = v;
+      else if (k === 'style' && typeof v === 'object') Object.assign(el.style, v);
+      else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2), v);
+      else if (k === 'dataset') Object.assign(el.dataset, v);
+      else if (k in el && k !== 'list' && k !== 'form' && typeof v !== 'string') el[k] = v;
+      else el.setAttribute(k, v === true ? '' : v);
+    }
+  }
+  add(el, kids);
+  return el;
+}
+function add(el, kids) {
+  for (const k of kids) {
+    if (k == null || k === false) continue;
+    if (Array.isArray(k)) add(el, k);
+    else el.append(k instanceof Node ? k : document.createTextNode(String(k)));
+  }
+}
+
+const ICONS = {
+  book: '<path d="M4 4.5A2.5 2.5 0 0 1 6.5 2H20v17H6.5A2.5 2.5 0 0 0 4 21.5z"/><path d="M4 21.5A2.5 2.5 0 0 1 6.5 19H20v3H6.5"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  search: '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>',
+  calendar: '<rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
+  cart: '<circle cx="9" cy="20" r="1.3"/><circle cx="18" cy="20" r="1.3"/><path d="M2.5 3.5h3l2.4 11.2a1.5 1.5 0 0 0 1.5 1.2h8.4a1.5 1.5 0 0 0 1.5-1.1l1.7-6.8H6.6"/>',
+  star: '<path d="m12 3.2 2.7 5.6 6.1.8-4.5 4.3 1.1 6.1L12 17.1 6.6 20l1.1-6.1-4.5-4.3 6.1-.8z"/>',
+  heart: '<path d="M12 20.5s-7.5-4.4-7.5-10.1A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.8c0 5.7-7.5 10.1-7.5 10.1z"/>',
+  clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+  users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.7c2 .7 3.2 2.4 3.5 5.3"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 0 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 0 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 0 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 0 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+  tag: '<path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.3"/>',
+  menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+  more: '<circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/>',
+  edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>',
+  trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
+  x: '<path d="M6 6l12 12M18 6 6 18"/>',
+  check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+  chef: '<path d="M7 14.5V20h10v-5.5"/><path d="M7 14.5a4 4 0 0 1-1.2-7.8A4.5 4.5 0 0 1 12 4a4.5 4.5 0 0 1 6.2 2.7A4 4 0 0 1 17 14.5z"/><path d="M7 17h10"/>',
+  share: '<circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="m8.2 10.8 7.6-3.6M8.2 13.2l7.6 3.6"/>',
+  print: '<path d="M7 9V3h10v6"/><rect x="3.5" y="9" width="17" height="8" rx="2"/><path d="M7 14h10v7H7z"/>',
+  link: '<path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/>',
+  camera: '<path d="M4 7.5h3l1.5-2.5h7L17 7.5h3a1 1 0 0 1 1 1V19a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8.5a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.8"/>',
+  upload: '<path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/>',
+  download: '<path d="M12 4v12M7 11l5 5 5-5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/>',
+  dice: '<rect x="3.5" y="3.5" width="17" height="17" rx="3"/><circle cx="8.5" cy="8.5" r="1.2"/><circle cx="15.5" cy="15.5" r="1.2"/><circle cx="12" cy="12" r="1.2"/>',
+  left: '<path d="m15 5-7 7 7 7"/>',
+  right: '<path d="m9 5 7 7-7 7"/>',
+  timer: '<circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.5 1.5M9.5 2.5h5"/>',
+  fridge: '<rect x="5" y="2.5" width="14" height="19" rx="2"/><path d="M5 10h14M8.5 6v1.5M8.5 13v3"/>',
+  copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>',
+  list: '<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/>',
+  grid: '<rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/>',
+  history: '<path d="M3.5 12a8.5 8.5 0 1 0 2.5-6"/><path d="M3 4v4h4M12 8v4l3 2"/>',
+  task: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="m8 12 3 3 5-6"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6 6 6M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/>',
+};
+export function icon(name, cls) {
+  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  s.setAttribute('viewBox', '0 0 24 24');
+  s.setAttribute('aria-hidden', 'true');
+  if (cls) s.setAttribute('class', cls);
+  s.innerHTML = ICONS[name] || '';
+  return s;
+}
+
+// ---------- Network ----------
+
+export class ApiError extends Error {
+  constructor(status, code, message, data) { super(message); this.status = status; this.code = code; this.data = data; }
+}
+
+let onSignin = null;
+export function whenSignedOut(fn) { onSignin = fn; }
+
+export async function api(method, path, body, { type, raw } = {}) {
+  const headers = { 'x-chow': '1' };
+  const init = { method, headers, credentials: 'same-origin' };
+  if (body !== undefined) {
+    if (body instanceof Blob || body instanceof ArrayBuffer || body instanceof Uint8Array) { init.body = body; headers['content-type'] = type || body.type || 'application/octet-stream'; }
+    else { init.body = JSON.stringify(body); headers['content-type'] = 'application/json'; }
+  }
+  let res;
+  try { res = await fetch(path, init); } catch { throw new ApiError(0, 'offline', 'You\'re offline'); }
+  if (res.type === 'opaqueredirect' || (res.redirected && !res.url.includes(location.host))) { if (onSignin) onSignin(); throw new ApiError(401, 'signin', 'Your sign-in ran out'); }
+  if (raw) { if (!res.ok) throw new ApiError(res.status, 'http', `Error ${res.status}`); return res; }
+  const text = await res.text();
+  let data = null;
+  try { data = text ? JSON.parse(text) : null; } catch {
+    if (res.status === 200 && /<html/i.test(text)) { if (onSignin) onSignin(); throw new ApiError(401, 'signin', 'Your sign-in ran out'); }
+  }
+  if (!res.ok) {
+    if (res.status === 401 && onSignin) onSignin();
+    throw new ApiError(res.status, data && data.code, (data && data.error) || `Error ${res.status}`, data);
+  }
+  return data;
+}
+
+// ---------- Feedback ----------
+
+let toastEl = null;
+let toastTimer = null;
+export function toast(msg, { action, onAction, ms = 3500 } = {}) {
+  if (!toastEl) { toastEl = h('div', { class: 'ch-toast', role: 'status' }); document.body.append(toastEl); }
+  toastEl.replaceChildren(h('span', null, msg), action ? h('button', { type: 'button', onclick: () => { toastEl.classList.remove('show'); onAction(); } }, action) : null);
+  toastEl.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.remove('show'), ms);
+}
+export function fail(err) { toast(err && err.message ? err.message : 'Something went wrong'); console.warn(err); }
+
+// A <dialog> with content and buttons. buttons: [{ label, value, primary, danger }]
+// -> Promise of the clicked value (null when closed).
+export function dialog(title, content, buttons = [{ label: 'OK', value: true, primary: true }], { wide, onOpen } = {}) {
+  return new Promise((resolve) => {
+    const d = h('dialog', { class: `ch-dialog${wide ? ' wide' : ''}` });
+    const form = h('form', { method: 'dialog' });
+    const btns = buttons.map((b) => h('button', { type: b.primary ? 'submit' : 'button', class: `btn${b.primary ? ' primary' : ''}${b.danger ? ' danger' : ''}`, onclick: (e) => { if (!b.primary) { e.preventDefault(); done(b.value); } } }, b.label));
+    let result = null;
+    const done = (v) => { result = v; d.close(); };
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const p = buttons.find((b) => b.primary);
+      if (p && p.check && !p.check(form)) return;
+      done(p ? (typeof p.value === 'function' ? p.value(form) : p.value) : true);
+    });
+    form.append(title ? h('h2', null, title) : null, content, h('div', { class: 'ch-dialog-actions' }, btns));
+    d.append(form);
+    d.addEventListener('close', () => { d.remove(); resolve(result); });
+    document.body.append(d);
+    d.showModal();
+    if (onOpen) onOpen(d);
+    const first = d.querySelector('input:not([type=checkbox]), textarea, select');
+    if (first) first.focus();
+  });
+}
+export async function confirm(title, text, { ok = 'OK', danger = false } = {}) {
+  return !!(await dialog(title, h('p', null, text), [{ label: 'Cancel', value: false }, { label: ok, value: true, primary: true, danger }]));
+}
+export async function prompt(title, { label = '', value = '', placeholder = '', ok = 'Save', multiline = false } = {}) {
+  const input = multiline ? h('textarea', { rows: 6, placeholder }, value) : h('input', { value, placeholder });
+  return dialog(title, h('label', { class: 'field' }, label, input), [{ label: 'Cancel', value: null }, { label: ok, primary: true, value: () => input.value.trim() }]);
+}
+
+// A pop-up menu next to an element. items: [{ label, icon, onclick, danger } | 'sep']
+export function menu(anchor, items) {
+  closeMenus();
+  const m = h('div', { class: 'ch-pop ch-menu', role: 'menu' }, items.filter(Boolean).map((it) => (it === 'sep' ? h('div', { class: 'ch-sep' })
+    : h('button', { type: 'button', class: `ch-mi${it.danger ? ' danger' : ''}`, role: 'menuitem', onclick: () => { closeMenus(); it.onclick(); } }, h('span', { class: 'ch-mi-icon' }, it.icon ? icon(it.icon) : null), h('span', { class: 'ch-mi-label' }, it.label), it.hint ? h('span', { class: 'ch-mi-hint' }, it.hint) : null))));
+  document.body.append(m);
+  const r = anchor.getBoundingClientRect();
+  const w = m.offsetWidth;
+  m.style.position = 'fixed';
+  m.style.top = `${Math.min(r.bottom + 4, innerHeight - m.offsetHeight - 8)}px`;
+  m.style.left = `${Math.max(8, Math.min(r.right - w, innerWidth - w - 8))}px`;
+  setTimeout(() => document.addEventListener('pointerdown', outside, true), 0);
+  function outside(e) { if (!m.contains(e.target)) closeMenus(); }
+  m._off = () => document.removeEventListener('pointerdown', outside, true);
+  const first = m.querySelector('button');
+  if (first) first.focus();
+  m.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeMenus();
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      const bs = [...m.querySelectorAll('button')];
+      const i = bs.indexOf(document.activeElement);
+      bs[(i + (e.key === 'ArrowDown' ? 1 : -1) + bs.length) % bs.length].focus();
+      e.preventDefault();
+    }
+  });
+  return m;
+}
+export function closeMenus() { for (const m of document.querySelectorAll('.ch-menu')) { if (m._off) m._off(); m.remove(); } }
+
+// ---------- Formatting ----------
+
+export const MEAL_LABELS = { breakfast: 'Breakfast', lunch: 'Lunch', dinner: 'Dinner', side: 'Side', snack: 'Snack', drink: 'Drink', dessert: 'Dessert' };
+export function dayName(day, opts = { weekday: 'long', day: 'numeric', month: 'short' }) {
+  return new Date(`${day}T12:00:00`).toLocaleDateString(undefined, opts);
+}
+export function today() { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
+export function addDays(day, n) { const d = new Date(`${day}T12:00:00`); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
+export function ago(t) {
+  const s = (Date.now() - t) / 1000;
+  if (s < 60) return 'just now';
+  if (s < 3600) return `${Math.round(s / 60)} min ago`;
+  if (s < 86400) return `${Math.round(s / 3600)} h ago`;
+  if (s < 86400 * 7) return `${Math.round(s / 86400)} d ago`;
+  return new Date(t).toLocaleDateString();
+}
+export const img = (key) => (key ? `/api/v1/files/${key}` : null);
+
+// Stars, read-only or clickable. onPick(value) with halves.
+export function stars(value, onPick) {
+  const wrap = h('span', { class: `ch-stars${onPick ? ' pick' : ''}`, title: value ? `${value} of 5` : 'Not rated' });
+  for (let i = 1; i <= 5; i++) {
+    const full = value >= i;
+    const half = !full && value >= i - 0.5;
+    const s = h(onPick ? 'button' : 'span', { class: `ch-star${full ? ' on' : half ? ' half' : ''}`, type: onPick ? 'button' : null, 'aria-label': onPick ? `${i} stars` : null, onclick: onPick ? () => onPick(value === i ? i - 0.5 : i) : null }, icon('star'));
+    wrap.append(s);
+  }
+  return wrap;
+}
+
+// Shrink a picture in the browser to WebP (or JPEG) before upload.
+export async function shrink(file, max = 1600, type = 'image/webp', quality = 0.85) {
+  const bmp = await createImageBitmap(file).catch(() => null);
+  if (!bmp) return file;
+  const scale = Math.min(1, max / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas');
+  c.width = Math.round(bmp.width * scale);
+  c.height = Math.round(bmp.height * scale);
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+  const blob = await new Promise((r) => c.toBlob(r, type, quality));
+  if (!blob || (type === 'image/webp' && blob.type !== 'image/webp')) return new Promise((r) => c.toBlob(r, 'image/jpeg', quality));
+  return blob;
+}
+
+export function pickFile(accept, multiple = false) {
+  return new Promise((resolve) => {
+    const i = h('input', { type: 'file', accept, multiple, style: { display: 'none' } });
+    i.addEventListener('change', () => { resolve(multiple ? [...i.files] : i.files[0] || null); i.remove(); });
+    document.body.append(i);
+    i.click();
+  });
+}
+
+export function download(name, data, type = 'application/json') {
+  const url = URL.createObjectURL(data instanceof Blob ? data : new Blob([data], { type }));
+  const a = h('a', { href: url, download: name });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}

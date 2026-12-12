@@ -5,6 +5,7 @@
   "scripts": {
     "test": "node --import ./tests/cf-shim.mjs --test --no-warnings tests/*.test.js",
     "dev": "npx --yes wrangler@4 dev",
+    "serve": "node --import ./tests/cf-shim.mjs .github/serve.mjs",
     "check": "node .github/mini-style-check.mjs && npx --yes wrangler@4 deploy --dry-run --outdir /tmp/chow-dry"
   }
 }

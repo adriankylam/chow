@@ -1,0 +1,30 @@
+name: test
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['LICENSE*', '.github/dependabot.yml', '.gitignore']
+  pull_request:
+    paths-ignore: ['LICENSE*', '.github/dependabot.yml', '.gitignore']
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Shared style and kit check (mini-apps-shared)
+        run: node .github/mini-style-check.mjs
+      - name: Server tests
+        run: npm test
+      - name: Wrangler dry run (Workers Builds only builds main)
+        run: npx --yes wrangler@4 deploy --dry-run --outdir /tmp/dry
