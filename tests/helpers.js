@@ -19,7 +19,11 @@ export function fakeR2() {
       return o ? { body: o.buf, httpMetadata: { contentType: o.type }, arrayBuffer: async () => o.buf.slice().buffer } : null;
     },
     async delete(keys) { for (const k of [].concat(keys)) store.delete(k); },
-    async list({ prefix = '' } = {}) { return { objects: [...store.keys()].filter((k) => k.startsWith(prefix)).map((key) => ({ key })), truncated: false }; },
+    // size and etag like R2 (the etag here is a simple hash of the bytes, the same for the same bytes)
+    async list({ prefix = '' } = {}) {
+      const etag = (b) => { let h = 2166136261; for (const x of b) h = Math.imul(h ^ x, 16777619) >>> 0; return h.toString(16); };
+      return { objects: [...store.entries()].filter(([k]) => k.startsWith(prefix)).map(([key, o]) => ({ key, size: o.buf.byteLength, etag: etag(o.buf) })), truncated: false };
+    },
   };
 }
 

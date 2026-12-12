@@ -6,8 +6,11 @@ import { body } from './util.js';
 import { recipeFromHtml, pageBasics } from '../public/assets/schemaorg.js';
 import { guardPaused, retryAfter } from './lib/guard.js';
 import { UA, recipeFor, fetchImage, setImage } from './library.js';
+import { can } from './roles.js';
 
 const MAX_HTML = 3 * 1024 * 1024;
+// Pictures that are a site's logo or a stand-in, not the dish.
+const LOGO = /(logo|placeholder|default[-_.]?(image|img|share|og)|brand|favicon|sprite|social[-_]?share|og[-_]?default)/i;
 
 function okUrl(u) {
   try {
@@ -60,13 +63,43 @@ async function photoFromSource(env, sourceUrl) {
   const html = (await res.text()).slice(0, MAX_HTML);
   const final = res.url || url.href;
   const draft = recipeFromHtml(html, final);
-  const found = [draft && draft.imageUrl, pageBasics(html).image].filter(Boolean);
-  const images = [...new Set(found.map((u) => { try { return new URL(u, final).href; } catch { return null; } }).filter(Boolean))];
+  // The page's share picture only counts on a page that really has the recipe: a site that turns
+  // importers away answers with a page whose share picture is its logo.
+  const real = draft && (draft.ingredientLines.length || draft.steps.length);
+  if (!real) return { code: 'blocked', error: 'The site didn\'t show Chow the recipe (it may block importers)' };
+  const found = [draft.imageUrl, pageBasics(html).image].filter(Boolean);
+  const images = [...new Set(found.map((u) => { try { return new URL(u, final).href; } catch { return null; } }).filter(Boolean))].filter((u) => !LOGO.test(u));
   if (!images.length) return { code: 'no_photo', error: 'The recipe\'s page has no photo' };
   return { images };
 }
 
 export const scrapeRoutes = {
+  // Recipes whose photo is the very same picture as another recipe's: almost always a site's logo
+  // that came in place of the dish. One R2 listing (etags), then one query.
+  'GET /api/v1/photos/shared': async (req, env, ctx) => {
+    const byTag = new Map();
+    let cursor;
+    for (let page = 0; page < 20; page++) {
+      const l = await env.FILES.list({ prefix: 'img/', cursor, limit: 1000 });
+      for (const o of l.objects) if (o.etag) { if (!byTag.has(o.etag)) byTag.set(o.etag, []); byTag.get(o.etag).push(o.key); }
+      if (!l.truncated) break;
+      cursor = l.cursor;
+    }
+    const keys = [...byTag.values()].filter((k) => k.length > 1).flat();
+    const groups = [];
+    for (let i = 0; i < keys.length; i += 90) {
+      const part = keys.slice(i, i + 90);
+      const rows = (await env.DB.prepare(`SELECT id, slug, name, image, household FROM recipes WHERE image IN (${part.map(() => '?').join(',')})`).bind(...part).all()).results;
+      for (const r of rows) {
+        if (!can(ctx.user, r.household, 'viewer')) continue;
+        const tag = [...byTag].find(([, k]) => k.includes(r.image))[0];
+        let g = groups.find((x) => x.tag === tag);
+        if (!g) groups.push(g = { tag, recipes: [] });
+        g.recipes.push({ id: r.id, slug: r.slug, name: r.name });
+      }
+    }
+    return json({ groups: groups.filter((g) => g.recipes.length > 1) });
+  },
   'POST /api/v1/recipes/:id/find-photo': async (req, env, ctx, { id }) => {
     const { row, fail } = await recipeFor(env, ctx, id, 'editor');
     if (fail) return fail;

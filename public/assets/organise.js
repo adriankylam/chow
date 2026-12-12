@@ -175,9 +175,36 @@ function photoFinder(editor) {
     running = false;
     await sync().catch(() => null);
     draw(`${stop ? 'Stopped. ' : ''}Found ${found} photo${found === 1 ? '' : 's'}.`, misses);
+    drawShared();
   };
   draw();
-  return box;
+  const shared = h('div');
+  const wrap = h('div', null, box, shared);
+  // Photos that are the same picture on several recipes (a site's logo, not the dish).
+  const drawShared = async () => {
+    let groups = [];
+    try { groups = (await api('GET', '/api/v1/photos/shared')).groups || []; } catch { return; }
+    const recipes = groups.flatMap((g) => g.recipes);
+    if (!recipes.length) return shared.replaceChildren();
+    shared.replaceChildren(h('section', { class: 'ch-photofind' },
+      h('h3', null, `Same picture on several recipes (${recipes.length})`),
+      h('p', { class: 'muted' }, 'These recipes all have the very same picture, usually a website\'s logo rather than the dish.'),
+      h('details', null, h('summary', { class: 'small' }, 'Show them'), h('ul', { class: 'ch-list small' }, recipes.map((r) => h('li', null, h('a', { href: `#/r/${r.slug}` }, r.name))))),
+      editor ? h('button', { type: 'button', class: 'btn danger', onclick: async (e) => {
+        e.currentTarget.disabled = true;
+        for (const r of recipes) {
+          await api('DELETE', `/api/v1/recipes/${r.id}/image`).catch(() => null);
+          const x = lib.recipes.get(r.id);
+          if (x) lib.recipes.set(r.id, { ...x, image: null });
+        }
+        await sync().catch(() => null);
+        toast(`Removed ${recipes.length} picture${recipes.length === 1 ? '' : 's'}`);
+        draw();
+        drawShared();
+      } }, icon('trash'), `Remove these ${recipes.length} pictures`) : null));
+  };
+  drawShared();
+  return wrap;
 }
 
 // Clean up: ingredient names, tags and units that are the same thing written differently, and
