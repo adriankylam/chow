@@ -1,0 +1,170 @@
+// D1 schema and migrations. The Worker applies them itself on first use (one cheap read per
+// isolate after that), so a deploy never needs a separate migration step.
+// Rules: only add numbered migrations at the end, never edit an old one, and keep each one
+// backward compatible (add columns/tables; don't drop what running code reads).
+//
+// Read budget (the D1 free read limit is shared by every app on the account):
+//   - Recipes, organisers, foods, units, labels and cookbooks are "the library". Every row
+//     carries rev (one counter for the whole library, in meta 'rev'), and browsers keep a copy
+//     and ask "changed since rev N", so a normal load reads only changed rows. Search and
+//     filters run in the browser on that copy.
+//   - Meal plans are read by household and date range (index), shopping lists by list id, and
+//     an open list polls only its own row's rev.
+//   - No COUNT(*) per request: counts the Home Assistant API needs come from small tables.
+
+export const MIGRATIONS = [
+  // 1: first version
+  [
+    `CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT)`,
+    `INSERT OR IGNORE INTO meta (key, value) VALUES ('rev', '0')`,
+    // Households share recipes but each has its own meal plan, shopping lists and settings.
+    // Roles in a household are kept in Collar (scope = household id).
+    `CREATE TABLE IF NOT EXISTS households (
+      id TEXT PRIMARY KEY, name TEXT NOT NULL, settings TEXT NOT NULL DEFAULT '{}',
+      created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)`,
+    // Each person's own settings (display name, default household, units...), made on first
+    // sign-in. Who may sign in is in Collar.
+    `CREATE TABLE IF NOT EXISTS users (
+      email TEXT PRIMARY KEY, name TEXT NOT NULL DEFAULT '', prefs TEXT NOT NULL DEFAULT '{}',
+      created_at INTEGER NOT NULL, last_seen INTEGER)`,
+    // Recipes. data = the whole recipe as JSON (see src/recipes.js clean()); the other columns
+    // are copies used for lists, sync and lookups.
+    `CREATE TABLE IF NOT EXISTS recipes (
+      id TEXT PRIMARY KEY, slug TEXT NOT NULL UNIQUE, household TEXT NOT NULL, name TEXT NOT NULL,
+      data TEXT NOT NULL, summary TEXT NOT NULL DEFAULT '{}', image TEXT, rating REAL, ratings INTEGER NOT NULL DEFAULT 0,
+      last_made TEXT, created_at INTEGER NOT NULL, created_by TEXT, updated_at INTEGER NOT NULL,
+      rev INTEGER NOT NULL, mealie_id TEXT, source_url TEXT)`,
+    `CREATE INDEX IF NOT EXISTS recipes_rev ON recipes(rev)`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS recipes_mealie ON recipes(mealie_id) WHERE mealie_id IS NOT NULL`,
+    `CREATE INDEX IF NOT EXISTS recipes_source ON recipes(source_url) WHERE source_url IS NOT NULL`,
+    // Categories, tags and tools (kind = category | tag | tool).
+    `CREATE TABLE IF NOT EXISTS orgs (
+      id TEXT PRIMARY KEY, kind TEXT NOT NULL, name TEXT NOT NULL, slug TEXT NOT NULL,
+      on_hand INTEGER NOT NULL DEFAULT 0, rev INTEGER NOT NULL, mealie_id TEXT,
+      UNIQUE (kind, slug))`,
+    `CREATE INDEX IF NOT EXISTS orgs_mealie ON orgs(mealie_id) WHERE mealie_id IS NOT NULL`,
+    `CREATE INDEX IF NOT EXISTS orgs_rev ON orgs(rev)`,
+    // Ingredient foods and units. aliases: JSON array of other names the parser accepts.
+    `CREATE TABLE IF NOT EXISTS foods (
+      id TEXT PRIMARY KEY, name TEXT NOT NULL, plural TEXT NOT NULL DEFAULT '', description TEXT NOT NULL DEFAULT '',
+      label TEXT, aliases TEXT NOT NULL DEFAULT '[]', on_hand INTEGER NOT NULL DEFAULT 0,
+      rev INTEGER NOT NULL, mealie_id TEXT)`,
+    `CREATE INDEX IF NOT EXISTS foods_rev ON foods(rev)`,
+    `CREATE INDEX IF NOT EXISTS foods_name ON foods(name COLLATE NOCASE)`,
+    `CREATE TABLE IF NOT EXISTS units (
+      id TEXT PRIMARY KEY, name TEXT NOT NULL, plural TEXT NOT NULL DEFAULT '', abbrev TEXT NOT NULL DEFAULT '',
+      plural_abbrev TEXT NOT NULL DEFAULT '', use_abbrev INTEGER NOT NULL DEFAULT 0, fraction INTEGER NOT NULL DEFAULT 1,
+      description TEXT NOT NULL DEFAULT '', aliases TEXT NOT NULL DEFAULT '[]', rev INTEGER NOT NULL, mealie_id TEXT)`,
+    `CREATE INDEX IF NOT EXISTS units_rev ON units(rev)`,
+    `CREATE INDEX IF NOT EXISTS units_name ON units(name COLLATE NOCASE)`,
+    // Shopping labels (aisles), shared by every household.
+    `CREATE TABLE IF NOT EXISTS labels (
+      id TEXT PRIMARY KEY, name TEXT NOT NULL, color TEXT NOT NULL DEFAULT '#8a94a6',
+      rev INTEGER NOT NULL, mealie_id TEXT)`,
+    `CREATE INDEX IF NOT EXISTS labels_rev ON labels(rev)`,
+    // Cookbooks: a saved filter (query JSON: categories, tags, tools, foods, require all...).
+    `CREATE TABLE IF NOT EXISTS cookbooks (
+      id TEXT PRIMARY KEY, household TEXT NOT NULL, name TEXT NOT NULL, slug TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '', position INTEGER NOT NULL DEFAULT 0, public INTEGER NOT NULL DEFAULT 0,
+      query TEXT NOT NULL DEFAULT '{}', rev INTEGER NOT NULL, mealie_id TEXT)`,
+    `CREATE INDEX IF NOT EXISTS cookbooks_rev ON cookbooks(rev)`,
+    // Rows taken out of the library, so other browsers drop them on their next sync.
+    `CREATE TABLE IF NOT EXISTS gone (kind TEXT NOT NULL, id TEXT NOT NULL, rev INTEGER NOT NULL, PRIMARY KEY (kind, id))`,
+    `CREATE INDEX IF NOT EXISTS gone_rev ON gone(rev)`,
+    // Per person: favourites and their own star rating.
+    `CREATE TABLE IF NOT EXISTS user_recipes (
+      email TEXT NOT NULL, recipe TEXT NOT NULL, favourite INTEGER NOT NULL DEFAULT 0, rating REAL,
+      PRIMARY KEY (email, recipe))`,
+    `CREATE INDEX IF NOT EXISTS user_recipes_recipe ON user_recipes(recipe)`,
+    `CREATE TABLE IF NOT EXISTS comments (
+      id TEXT PRIMARY KEY, recipe TEXT NOT NULL, email TEXT NOT NULL, name TEXT NOT NULL DEFAULT '',
+      text TEXT NOT NULL, at INTEGER NOT NULL, edited_at INTEGER)`,
+    `CREATE INDEX IF NOT EXISTS comments_recipe ON comments(recipe, at)`,
+    // The recipe's timeline: made it, notes, system events (imported, edited).
+    `CREATE TABLE IF NOT EXISTS timeline (
+      id TEXT PRIMARY KEY, recipe TEXT NOT NULL, kind TEXT NOT NULL, subject TEXT NOT NULL,
+      body TEXT NOT NULL DEFAULT '', image TEXT, at INTEGER NOT NULL, email TEXT, household TEXT)`,
+    `CREATE INDEX IF NOT EXISTS timeline_recipe ON timeline(recipe, at)`,
+    `CREATE INDEX IF NOT EXISTS timeline_household ON timeline(household, at)`,
+    // Meal plan entries. type: breakfast, lunch, dinner, side, snack, drink, dessert.
+    // num is a small whole-number id for the Mealie-compatible API.
+    `CREATE TABLE IF NOT EXISTS plans (
+      id TEXT PRIMARY KEY, num INTEGER, household TEXT NOT NULL, day TEXT NOT NULL, type TEXT NOT NULL,
+      recipe TEXT, title TEXT NOT NULL DEFAULT '', text TEXT NOT NULL DEFAULT '', position INTEGER NOT NULL DEFAULT 0,
+      created_by TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)`,
+    `CREATE INDEX IF NOT EXISTS plans_day ON plans(household, day)`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS plans_num ON plans(num)`,
+    // Meal plan rules: which recipes "random" may pick for a day and meal type.
+    `CREATE TABLE IF NOT EXISTS plan_rules (
+      id TEXT PRIMARY KEY, household TEXT NOT NULL, day TEXT NOT NULL DEFAULT 'any', type TEXT NOT NULL DEFAULT 'any',
+      query TEXT NOT NULL DEFAULT '{}', created_at INTEGER NOT NULL)`,
+    `CREATE INDEX IF NOT EXISTS plan_rules_household ON plan_rules(household)`,
+    // Shopping lists and items. rev on the list goes up on every change to it or its items, so
+    // an open list polls one row.
+    `CREATE TABLE IF NOT EXISTS lists (
+      id TEXT PRIMARY KEY, household TEXT NOT NULL, name TEXT NOT NULL, label_order TEXT NOT NULL DEFAULT '[]',
+      recipes TEXT NOT NULL DEFAULT '[]', position INTEGER NOT NULL DEFAULT 0, rev INTEGER NOT NULL DEFAULT 0,
+      created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, mealie_id TEXT)`,
+    `CREATE INDEX IF NOT EXISTS lists_household ON lists(household)`,
+    `CREATE TABLE IF NOT EXISTS items (
+      id TEXT PRIMARY KEY, list TEXT NOT NULL, position REAL NOT NULL DEFAULT 0, checked INTEGER NOT NULL DEFAULT 0,
+      quantity REAL, unit TEXT, food TEXT, note TEXT NOT NULL DEFAULT '', label TEXT,
+      refs TEXT NOT NULL DEFAULT '[]', updated_at INTEGER NOT NULL, checked_at INTEGER)`,
+    `CREATE INDEX IF NOT EXISTS items_list ON items(list, position)`,
+    // Links that open one recipe without signing in (/share/#token).
+    `CREATE TABLE IF NOT EXISTS shares (
+      token TEXT PRIMARY KEY, recipe TEXT NOT NULL, created_by TEXT, created_at INTEGER NOT NULL, expires_at INTEGER)`,
+    `CREATE INDEX IF NOT EXISTS shares_recipe ON shares(recipe)`,
+    // API tokens (Home Assistant and scripts): only a hash is kept.
+    `CREATE TABLE IF NOT EXISTS tokens (
+      id TEXT PRIMARY KEY, hash TEXT NOT NULL UNIQUE, email TEXT NOT NULL, household TEXT NOT NULL,
+      name TEXT NOT NULL, created_at INTEGER NOT NULL, used_at INTEGER)`,
+    `CREATE INDEX IF NOT EXISTS tokens_email ON tokens(email)`,
+    // Webhooks: today's meal plan is sent to url once a day at hh:mm (household's time zone).
+    `CREATE TABLE IF NOT EXISTS webhooks (
+      id TEXT PRIMARY KEY, household TEXT NOT NULL, name TEXT NOT NULL, url TEXT NOT NULL,
+      time TEXT NOT NULL DEFAULT '08:00', enabled INTEGER NOT NULL DEFAULT 1, last_sent TEXT, created_at INTEGER NOT NULL)`,
+    `CREATE INDEX IF NOT EXISTS webhooks_household ON webhooks(household)`,
+  ],
+];
+
+let ready = null;
+export function resetSchemaCache() { ready = null; }
+
+export async function ensureSchema(db) {
+  if (!db) throw new Error('The DB binding is missing');
+  if (!ready) {
+    ready = (async () => {
+      let version = 0;
+      try {
+        const row = await db.prepare(`SELECT value FROM meta WHERE key = 'schema'`).first();
+        version = row ? Number(row.value) : 0;
+      } catch { version = 0; }
+      for (let i = version; i < MIGRATIONS.length; i++) {
+        const stmts = MIGRATIONS[i].map((sql) => db.prepare(sql));
+        stmts.push(db.prepare(`INSERT INTO meta (key, value) VALUES ('schema', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`).bind(String(i + 1)));
+        await db.batch(stmts);
+      }
+    })().catch((err) => { ready = null; throw err; });
+  }
+  return ready;
+}
+
+// Library changes: one counter for recipes, organisers, foods, units, labels and cookbooks.
+export async function nextRev(db, n = 1) {
+  const row = await db.prepare(`UPDATE meta SET value = CAST(value AS INTEGER) + ? WHERE key = 'rev' RETURNING value`).bind(n).first();
+  return Number(row.value);
+}
+
+export const newId = () => crypto.randomUUID();
+export const now = () => Date.now();
+
+export function slugify(s) {
+  return String(s || '').normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase()
+    .replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80) || 'recipe';
+}
+
+export function parseJSON(s, fallback) {
+  if (s == null || s === '') return fallback;
+  try { return JSON.parse(s); } catch { return fallback; }
+}

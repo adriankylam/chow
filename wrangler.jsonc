@@ -1,0 +1,50 @@
+// Chow: recipes, meal plans and shopping lists for Adrian's households (replaces Mealie).
+// A Worker with static assets, behind Cloudflare Access. public/ is an app shell with nothing
+// private in it; all data goes through /api/v1, which the Worker refuses unless Access signed
+// the person in AND they were invited in Collar (src/roles.js).
+{
+  "name": "chow",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-09",
+  // Serve only on the custom domain (added in the dashboard, not here; see the routes
+  // gotcha in the app kit README): no *.workers.dev or preview URLs.
+  "workers_dev": false,
+  "preview_urls": false,
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"]
+  },
+  // Secrets (ACCESS_TEAM, ACCESS_AUD, ALLOWED_EMAIL = the owner, optional SERVICE_TOKEN_ID for
+  // Kennel) are set in the Cloudflare dashboard, never in this repo.
+  "keep_vars": true,
+  "d1_databases": [
+    { "binding": "DB", "database_name": "chow", "database_id": "14758ad2-65ae-4bd5-a187-936b3b526e3a" }
+  ],
+  // Recipe pictures, attachments and "made it" photos.
+  "r2_buckets": [
+    { "binding": "FILES", "bucket_name": "chow-images" }
+  ],
+  // COLLAR: who may sign in and their role in each household (github.com/adriankylam/collar).
+  // GUARD: Kennel's cost guard (pauses URL import, uploads or photo reading near a free limit).
+  // DOGEAR: "Add prep task" puts a task in Adrian's Dogear.
+  "services": [
+    { "binding": "COLLAR", "service": "collar", "entrypoint": "CollarApp", "props": { "app": "chow" } },
+    { "binding": "GUARD", "service": "kennel", "entrypoint": "KennelGuard" },
+    { "binding": "DOGEAR", "service": "dogear", "entrypoint": "DogearTasks" }
+  ],
+  // Photo of a recipe -> text (Workers AI free daily allowance).
+  "ai": { "binding": "AI" },
+  // Webhooks: one Durable Object whose alarm wakes at the next due time (no cron slot needed).
+  "durable_objects": {
+    "bindings": [{ "name": "CLOCK", "class_name": "ChowClock" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["ChowClock"] }],
+  // Time spent per person (src/lib/timespent.js), read by Kennel.
+  "analytics_engine_datasets": [{ "binding": "TIME", "dataset": "app_time" }],
+  // Per-person API limit. Namespace ids are unique across Adrian's apps (50xx = Chow).
+  "ratelimits": [
+    { "name": "API_LIMIT", "namespace_id": "5001", "simple": { "limit": 600, "period": 60 } }
+  ],
+  "observability": { "enabled": true }
+}

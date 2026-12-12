@@ -1,0 +1,1 @@
+{"user":{"email":"owner@example.com","name":"","admin":true,"prefs":{},"owner":true},"households":[{"id":"home","name":"Home","settings":{},"role":"owner"}],"roles":["viewer","cook","editor","owner"],"roleLabels":{"viewer":"Viewer","cook":"Cook","editor":"Editor","owner":"Owner"},"device":false,"features":{"ai":false,"webhooks":false,"dogear":false}}

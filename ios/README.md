@@ -1,0 +1,38 @@
+# Chow for iPhone
+
+A SwiftUI app around the same web app as the website (bundled in the app), with two native
+screens where a phone needs to be quick.
+
+- **Link**: on the web, Settings › Phones › Link a phone shows a QR code. The code holds the
+  server and a device token made by Collar (`cl1_...`); the app keeps it in the Keychain and
+  sends it as a bearer token to `/api/app/v1/*` (an Access Bypass path). Removing the phone in
+  Settings › Phones, or pausing the person in Kennel's People tab, ends the token.
+- **This week** (`TodayView.swift`): the meal plan for the next 7 days from `GET /today`.
+  Tapping a recipe opens it in the Recipes tab.
+- **Shopping** (`ShoppingView.swift`): the chosen list from `GET /lists/:id?words=1` (each
+  item in words with its aisle), grouped by aisle in the list's aisle order. One tap ticks an
+  item; a quick-add field at the top; it checks the list's revision every 6 seconds while open,
+  so two people can shop from one list.
+- **Recipes** is the full web app in a web view (`WebHost.swift`), served from
+  `chow-app://localhost`, with `/api/v1/*` passed to the server with the device token. The page
+  never sees the token. Cooking mode, the meal planner, cookbooks and settings all live there.
+
+Not yet: push notifications, widgets, iPad layout.
+
+## Build
+
+```sh
+ios/scripts/bundle-web.sh       # copies public/ into ios/Web
+cd ios && xcodegen generate     # makes Chow.xcodeproj
+xcodebuild test -project Chow.xcodeproj -scheme Chow -destination 'platform=iOS Simulator,name=iPhone 16'
+```
+
+The workflow is parked at `ios/ci/ios.yml` while Actions are off. To turn it on, move it to
+`.github/workflows/ios.yml` (the repo is public, so the macOS minutes are free). It builds and
+tests on every PR that touches `ios/` or `public/`, and after each merge to main signs and
+uploads to TestFlight. That needs the same four repository secrets as Dogear and Pedigree
+(`APPLE_TEAM_ID`, `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8`) and an App Store Connect app
+record with the bundle id `com.adrianlam.chow`.
+
+Test fixtures (`ChowTests/Fixtures`) are real answers from the local server
+(`npm run serve`, seeded). When an answer changes on the server, copy a new one in.
