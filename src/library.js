@@ -216,7 +216,7 @@ function canEdit(ctx, row) {
   return false;
 }
 
-async function recipeFor(env, ctx, key, min = 'viewer') {
+export async function recipeFor(env, ctx, key, min = 'viewer') {
   const row = await getRecipeRow(env, key);
   if (!row) return { fail: error(404, 'not_found', 'No such recipe') };
   if (min === 'editor') {
@@ -237,7 +237,7 @@ export async function putImage(env, recipeId, bytes, type) {
   return key;
 }
 
-async function setImage(env, row, key) {
+export async function setImage(env, row, key) {
   const old = row.image;
   const rev = await nextRev(env.DB);
   const sum = { ...parseJSON(row.summary, {}), image: key };

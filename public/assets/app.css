@@ -443,3 +443,8 @@ body.ch-shared .ch-page { --page-w: 960px; }
    app's own tab bar sits below the page. */
 html[data-shell="ios"] .mini-apps { display: none; }
 html[data-shell="ios"] .ch-topbar { padding-right: 12px; }
+
+/* A recipe with no photo: a quiet button where the photo would be. */
+button.ch-hero-find { border: 1px dashed var(--mini-line); color: var(--mini-muted); font: inherit; display: flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer; }
+button.ch-hero-find:hover { color: var(--mini-text); border-color: var(--mini-accent); }
+.ch-photofind { margin-bottom: 20px; }

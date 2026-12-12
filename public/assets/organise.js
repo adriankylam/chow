@@ -120,6 +120,8 @@ async function drawTidy(body, editor) {
   const groups = [['Categories, tags and tools', 'orgs', u.orgs], ['Ingredients', 'foods', u.foods], ['Units', 'units', u.units]];
   const picked = new Set();
   body.replaceChildren(
+    photoFinder(editor),
+    h('h3', null, 'Unused'),
     h('p', { class: 'muted' }, 'These aren\'t used by any recipe. Tick the ones to delete.'),
     ...groups.map(([label, table, rows]) => h('section', null, h('h3', null, `${label} (${rows.length})`),
       rows.length ? h('div', { class: 'ch-chips' }, rows.map((r) => h('label', { class: 'ch-chip' }, h('input', { type: 'checkbox', disabled: !editor, onchange: (e) => { const k = `${table}/${r.id}`; if (e.target.checked) picked.add(k); else picked.delete(k); } }), r.name))) : h('p', { class: 'muted small' }, 'All used.'))),
@@ -130,4 +132,46 @@ async function drawTidy(body, editor) {
       await sync().catch(() => null);
       drawTidy(body, editor);
     } }, icon('trash'), 'Delete ticked') : null);
+}
+
+// Recipes with no photo: look on each one's source page, one recipe at a time.
+function photoFinder(editor) {
+  const missing = () => [...lib.recipes.values()].filter((r) => !r.image).sort((a, b) => a.name.localeCompare(b.name));
+  const box = h('section', { class: 'ch-photofind' });
+  let running = false;
+  let stop = false;
+  const draw = (note, misses = []) => {
+    const list = missing();
+    box.replaceChildren(
+      h('h3', null, `Recipes without a photo (${list.length})`),
+      list.length ? h('p', { class: 'muted' }, 'Chow can fetch the photo from each recipe\'s web page, if it has one.') : h('p', { class: 'muted small' }, 'Every recipe has a photo.'),
+      note ? h('p', { class: 'small', role: 'status' }, note) : null,
+      editor && list.length ? h('div', { class: 'ch-row' },
+        running ? h('button', { type: 'button', class: 'btn', onclick: () => { stop = true; } }, 'Stop')
+          : h('button', { type: 'button', class: 'btn primary', onclick: () => run() }, icon('camera'), `Find photos for ${list.length}`)) : null,
+      misses.length ? h('details', null, h('summary', { class: 'small' }, `${misses.length} not found`),
+        h('ul', { class: 'ch-list small' }, misses.map(([r, why]) => h('li', null, h('a', { href: `#/r/${r.slug}` }, r.name), h('span', { class: 'muted' }, ` · ${why}`))))) : null);
+  };
+  const run = async () => {
+    const list = missing();
+    running = true; stop = false;
+    let found = 0;
+    const misses = [];
+    for (const [n, r] of list.entries()) {
+      if (stop || !box.isConnected) break;
+      draw(`Looking for ${n + 1} of ${list.length}: ${r.name}… (${found} found)`, misses);
+      try {
+        const out = await api('POST', `/api/v1/recipes/${r.id}/find-photo`, {});
+        if (out.image) { found++; lib.recipes.set(r.id, { ...lib.recipes.get(r.id), image: out.image }); }
+      } catch (e) {
+        if (e.code === 'paused') { misses.push([r, e.message]); break; }
+        misses.push([r, e.message]);
+      }
+    }
+    running = false;
+    await sync().catch(() => null);
+    draw(`${stop ? 'Stopped. ' : ''}Found ${found} photo${found === 1 ? '' : 's'}.`, misses);
+  };
+  draw();
+  return box;
 }
