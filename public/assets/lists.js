@@ -82,7 +82,7 @@ export async function renderList(main, { id }) {
     const colour = (name) => { const l = [...lib.labels.values()].find((x) => x.name === name); return l ? l.color : null; };
     body.replaceChildren(
       ...(open.length ? names.map((n) => h('section', { class: 'ch-aisle' },
-        h('h3', null, mode === 'aisle' && colour(n) ? h('span', { class: 'ch-dot', style: { background: colour(n) } }) : null, n, h('span', { class: 'muted small' }, ` ${groups.get(n).length}`)),
+        names.length === 1 && n === 'Other' ? null : h('h3', null, mode === 'aisle' && colour(n) ? h('span', { class: 'ch-dot', style: { background: colour(n) } }) : null, n, h('span', { class: 'muted small' }, ` ${groups.get(n).length}`)),
         groups.get(n).map(row))) : [h('p', { class: 'ch-empty' }, items.length ? 'Everything is in the trolley.' : 'Nothing on the list yet.')]),
       done.length ? h('section', { class: 'ch-aisle done' },
         h('div', { class: 'ch-row' }, h('button', { type: 'button', class: 'btn ghost small', onclick: () => { showDone = !showDone; draw(); } }, icon(showDone ? 'left' : 'right'), `In the trolley (${done.length})`),
@@ -109,7 +109,7 @@ export async function renderList(main, { id }) {
     const lab = i.label && lib.labels.get(i.label);
     return h('div', { class: `ch-item${i.checked ? ' checked' : ''}` },
       h('label', { class: 'ch-tick' }, h('input', { type: 'checkbox', checked: i.checked, disabled: !cook, onchange: (e) => apply({ op: 'put', id: i.id, item: { checked: e.target.checked } }) }),
-        h('span', { class: 'ch-item-text' }, h('span', null, t.main), t.note ? h('span', { class: 'muted small' }, ` ${t.note}`)),
+        h('span', { class: 'ch-item-text' }, h('span', null, t.main), t.note ? h('span', { class: 'muted small' }, ` ${t.note}`) : null),
         i.refs.length && mode === 'aisle' ? h('span', { class: 'ch-item-refs muted small', title: i.refs.map((r) => r.name).join(', ') }, [...new Set(i.refs.map((r) => r.name))].join(', ')) : null),
       cook ? h('button', { type: 'button', class: 'icon-btn tiny', title: 'Edit', onclick: (e) => menu(e.currentTarget, [
         { label: 'Edit', icon: 'edit', onclick: () => editItem(i) },

@@ -1,5 +1,16 @@
 // Small DOM and network helpers for the Chow web app (no framework, no build step).
 
+// Screens build children with "cond ? el : null"; let append/replaceChildren skip the nulls
+// (and flatten arrays) instead of printing "null".
+if (typeof Element !== 'undefined' && !Element.prototype._chow) {
+  const tidy = (kids) => kids.flat(Infinity).filter((k) => k != null && k !== false);
+  for (const name of ['append', 'replaceChildren', 'prepend']) {
+    const orig = Element.prototype[name];
+    Element.prototype[name] = function (...kids) { return orig.apply(this, tidy(kids)); };
+  }
+  Element.prototype._chow = true;
+}
+
 export function h(tag, attrs, ...kids) {
   const el = document.createElement(tag);
   if (attrs) {
