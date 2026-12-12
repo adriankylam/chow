@@ -31,7 +31,7 @@ const extraRoutes = {
     const b = await body(req);
     const title = clean(b.title, 200);
     if (!title) return error(400, 'title', 'Say what to do');
-    const r = await env.DOGEAR.addTask({ title, due: DAY_RE.test(b.due || '') ? b.due : 'today', time: /^\d{2}:\d{2}$/.test(b.time || '') ? b.time : null, project: clean(b.project, 60) || undefined });
+    const r = await env.DOGEAR.addTask({ title, due: DAY_RE.test(b.due || '') ? b.due : 'today', time: /^\d{2}:\d{2}$/.test(b.time || '') ? b.time : null, project: clean(b.project, 60) || undefined, labels: ['chow'] });
     if (!r || !r.ok) return error(502, (r && r.code) || 'dogear', (r && r.error) || 'Dogear didn\'t answer');
     return json({ ok: true, task: r.task || null }, { status: 201 });
   },
