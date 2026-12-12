@@ -372,12 +372,17 @@ async function recipesUsing(env, field, id) {
 }
 
 // Replace one id with another (or remove it) inside every recipe that uses it.
-async function rewriteRecipes(env, field, from, to) {
+// note (foods only): words that move into each ingredient's note ("sliced carrots" -> carrot, "sliced").
+async function rewriteRecipes(env, field, from, to, note = '') {
   const rows = await recipesUsing(env, field, from);
   for (const row of rows) {
     const d = parseJSON(row.data, {});
     if (field === 'food' || field === 'unit') {
-      for (const i of d.ingredients) if (i[field] === from) i[field] = to;
+      for (const i of d.ingredients) {
+        if (i[field] !== from) continue;
+        i[field] = to;
+        if (note && !String(i.note || '').toLowerCase().includes(note.toLowerCase())) i.note = [note, i.note].filter(Boolean).join(', ');
+      }
     } else {
       for (const k of ['categories', 'tags', 'tools']) {
         d[k] = [...new Set((d[k] || []).map((x) => (x === from ? to : x)).filter(Boolean))];
@@ -428,12 +433,12 @@ function tableRoutes(table, field) {
     [`POST ${base}/:id/merge`]: async (req, env, ctx, { id }) => {
       const deny = await needAny(env, ctx, 'editor');
       if (deny) return deny;
-      const { into } = await body(req);
+      const { into, note } = await body(req);
       if (!into || into === id) return error(400, 'into', 'Pick what to merge into');
       const target = await env.DB.prepare(`SELECT id FROM ${table} WHERE id = ?`).bind(into).first();
       if (!target) return error(404, 'not_found', 'No such target');
       let changed = 0;
-      if (field) changed = await rewriteRecipes(env, field, id, into);
+      if (field) changed = await rewriteRecipes(env, field, id, into, field === 'food' ? clean(note, 80) : '');
       if (table === 'labels') await env.DB.prepare('UPDATE foods SET label = ? WHERE label = ?').bind(into, id).run();
       await dropRow(env, table, id, null);
       return json({ ok: true, recipes: changed });

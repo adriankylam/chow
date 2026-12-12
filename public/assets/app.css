@@ -448,3 +448,5 @@ html[data-shell="ios"] .ch-topbar { padding-right: 12px; }
 button.ch-hero-find { border: 1px dashed var(--mini-line); color: var(--mini-muted); font: inherit; display: flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer; }
 button.ch-hero-find:hover { color: var(--mini-text); border-color: var(--mini-accent); }
 .ch-photofind { margin-bottom: 20px; }
+.ch-clean { margin-bottom: 20px; }
+.ch-clean .ch-trow { cursor: pointer; gap: 10px; }
