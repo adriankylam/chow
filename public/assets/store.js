@@ -3,6 +3,7 @@
 // recipes that were opened (or are on this week's plan) are kept too, so cook mode works
 // offline. Shopping list changes made offline wait in an outbox.
 
+import { matchesSource } from './sources.js';
 import { api } from './ui.js';
 
 const DB_NAME = 'chow';
@@ -55,7 +56,8 @@ function reindex() {
 }
 
 export async function loadLocal() {
-  const saved = await kvGet('lib');
+  kvDel('lib').catch(() => {});
+  const saved = await kvGet('lib2');
   if (!saved) return false;
   lib.rev = saved.rev || 0;
   for (const k of Object.values(KINDS)) lib[k] = new Map((saved[k] || []).map((x) => [x.id, x]));
@@ -71,7 +73,7 @@ function saveLocal() {
   saving = setTimeout(() => {
     const out = { rev: lib.rev, mine: [...lib.mine] };
     for (const k of Object.values(KINDS)) out[k] = [...lib[k].values()];
-    kvSet('lib', out);
+    kvSet('lib2', out);
   }, 300);
 }
 
@@ -101,7 +103,7 @@ export function sync() {
 export function putRecipeSummary(r) {
   const old = lib.recipes.get(r.id);
   const foods = [...new Set((r.ingredients || []).map((i) => i.food).filter(Boolean))];
-  lib.recipes.set(r.id, { ...(old || {}), id: r.id, slug: r.slug, name: r.name, household: r.household, description: (r.description || '').slice(0, 300), image: r.image, rating: r.rating, totalMin: r.totalMin != null ? r.totalMin : (r.prepMin || 0) + (r.cookMin || 0) || null, servings: r.servings, categories: r.categories || [], tags: r.tags || [], tools: r.tools || [], foods, lastMade: r.lastMade, updatedAt: r.updatedAt || Date.now(), createdAt: r.createdAt || (old && old.createdAt) || Date.now(), dateAdded: r.dateAdded, text: old ? old.text : '' });
+  lib.recipes.set(r.id, { ...(old || {}), id: r.id, slug: r.slug, name: r.name, household: r.household, description: (r.description || '').slice(0, 300), image: r.image, rating: r.rating, totalMin: r.totalMin != null ? r.totalMin : (r.prepMin || 0) + (r.cookMin || 0) || null, servings: r.servings, categories: r.categories || [], tags: r.tags || [], tools: r.tools || [], foods, lastMade: r.lastMade, updatedAt: r.updatedAt || Date.now(), createdAt: r.createdAt || (old && old.createdAt) || Date.now(), dateAdded: r.dateAdded, sourceUrl: r.sourceUrl || '', book: r.book ? r.book.name : '', text: old ? old.text : '' });
   reindex();
   changed();
 }
@@ -164,6 +166,7 @@ export function findRecipes(f = {}) {
     if (f.minRating && !((r.rating || 0) >= f.minRating)) return false;
     if (f.household && r.household !== f.household) return false;
     if (f.maxMin && !(r.totalMin && r.totalMin <= f.maxMin)) return false;
+    if (f.source && !matchesSource(r, f.source)) return false;
     return true;
   });
   const sort = f.sort || (words.length ? 'relevance' : 'name');

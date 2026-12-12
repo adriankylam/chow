@@ -4,6 +4,7 @@
 import { h, icon, api, toast, fail, dialog, confirm, menu, img, stars, ago, today, addDays, MEAL_LABELS, download, pickFile, shrink } from './ui.js';
 import { lib, getRecipe, libMaps, orgName, setMine, dropRecipe, putRecipeSummary } from './store.js';
 import { page, go, state, canIn, hh, prefs, savePrefs } from './app.js';
+import { siteFor } from './sources.js';
 import { showIngredient, fmtNum, fmtMinutes, convertTemps } from './ingredients.js';
 
 const NUTRITION = [['calories', 'Calories'], ['fatContent', 'Fat'], ['saturatedFatContent', 'Saturated fat'], ['carbohydrateContent', 'Carbohydrate'], ['sugarContent', 'Sugar'], ['fiberContent', 'Fibre'], ['proteinContent', 'Protein'], ['sodiumContent', 'Sodium'], ['cholesterolContent', 'Cholesterol']];
@@ -212,7 +213,7 @@ export async function renderRecipe(main, { slug }) {
       h('section', { class: 'ch-sec ch-step-col' }, h('h2', null, 'Method'), stepBox,
         r.notes && r.notes.length ? h('div', { class: 'ch-notes' }, r.notes.map((n) => h('div', { class: 'ch-note' }, n.title ? h('h3', null, n.title) : null, h('p', null, n.text)))) : null)),
     nutrition, assets,
-    r.sourceUrl ? h('p', { class: 'muted small' }, 'From ', h('a', { href: r.sourceUrl, target: '_blank', rel: 'noopener noreferrer' }, new URL(r.sourceUrl).hostname.replace(/^www\./, ''))) : null,
+    sourceLine(r),
     h('section', { class: 'ch-sec no-print' }, h('h2', null, 'Comments'), comments, commentForm),
     h('section', { class: 'ch-sec no-print' }, h('h2', null, 'Timeline'), timeline),
   )));
@@ -231,3 +232,13 @@ async function prepTaskDialog(r) {
 }
 
 export { prepTaskDialog, pickFile };
+
+// "From RecipeTin Eats · More from RecipeTin Eats" and/or "From <book>, page 12 · More from this book".
+function sourceLine(r) {
+  const more = (src, label) => h('a', { href: '#/', onclick: (e) => { e.preventDefault(); sessionStorage.setItem('chow:filter', JSON.stringify({ source: src })); go('#/'); } }, label);
+  const site = r.sourceUrl ? siteFor(r.sourceUrl) : null;
+  const bits = [];
+  if (r.book && r.book.name) bits.push(h('p', { class: 'muted small' }, 'From ', h('strong', null, r.book.name), r.book.page ? `, page ${r.book.page}` : '', ' · ', more(`book:${r.book.name}`, 'More from this book')));
+  if (site) bits.push(h('p', { class: 'muted small' }, 'From ', h('a', { href: r.sourceUrl, target: '_blank', rel: 'noopener noreferrer' }, site.name), ' · ', more(`site:${site.key}`, `More from ${site.name}`)));
+  return bits.length ? h('div', null, bits) : null;
+}

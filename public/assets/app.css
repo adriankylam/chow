@@ -457,3 +457,12 @@ button.ch-hero-find:hover { color: var(--mini-text); border-color: var(--mini-ac
 .ch-scrollbox { max-height: 320px; overflow: auto; border: 1px solid var(--mini-line); border-radius: 10px; padding: 4px 10px; margin-bottom: 10px; }
 .ch-scrollbox .ch-trow { cursor: pointer; gap: 10px; }
 .ch-sticky-foot { position: sticky; bottom: 0; background: var(--mini-bg); padding: 10px 0; border-top: 1px solid var(--mini-line); }
+/* Sources: picking recipes for a recipe book. */
+.ch-src-dialog { display: grid; gap: .6rem; min-width: min(32rem, 80vw); }
+.ch-src-pick { max-height: 50vh; overflow: auto; border: 1px solid var(--mini-line); border-radius: 8px; padding: .25rem .5rem; }
+.ch-src-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; margin: 8px 0 20px; }
+.ch-src { display: flex; align-items: center; gap: 10px; padding: 6px 10px 6px 6px; border: 1px solid var(--mini-line); border-radius: 10px; background: var(--mini-surface); color: var(--mini-text); text-decoration: none; min-width: 0; }
+.ch-src:hover { border-color: var(--mini-accent); }
+.ch-src img, .ch-src-ic { width: 40px; height: 40px; border-radius: 7px; object-fit: cover; flex: none; }
+.ch-src-ic { display: grid; place-items: center; background: color-mix(in srgb, var(--mini-accent) 10%, transparent); color: var(--mini-accent); }
+.ch-src-name { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
