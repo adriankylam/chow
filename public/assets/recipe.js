@@ -186,7 +186,13 @@ export async function renderRecipe(main, { slug }) {
   main.replaceChildren(...page(r.name, h('article', { class: `ch-page ch-recipe${r.settings.landscape ? ' landscape' : ''}` },
     d.offline ? h('div', { class: 'ch-callout' }, 'Offline: this is the copy saved on this device.') : null,
     h('div', { class: 'ch-recipe-top' },
-      r.image ? h('img', { class: 'ch-hero', src: img(r.image), alt: '' }) : null,
+      r.image ? h('img', { class: 'ch-hero', src: img(r.image), alt: '' })
+        : canEdit && r.sourceUrl ? h('button', { type: 'button', class: 'ch-hero ch-hero-find', onclick: async (e) => {
+          const b = e.currentTarget;
+          b.disabled = true; b.textContent = 'Looking on the recipe\'s page…';
+          try { const out = await api('POST', `/api/v1/recipes/${r.id}/find-photo`, {}); putRecipeSummary({ ...r, image: out.image }); toast('Photo added'); go(location.hash); }
+          catch (err) { b.disabled = false; b.replaceChildren(icon('camera'), 'Find a photo'); fail(err); }
+        } }, icon('camera'), 'Find a photo') : null,
       h('div', { class: 'ch-recipe-head' },
         h('h1', null, r.name),
         h('div', { class: 'ch-row' }, rateBox, favBtn, r.lastMade ? h('span', { class: 'muted small' }, `Last made ${new Date(r.lastMade).toLocaleDateString()}`) : null),

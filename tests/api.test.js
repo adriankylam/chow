@@ -212,3 +212,33 @@ test('import batch keeps source ids and updates on a second run', async () => {
   const plans = await api('GET', '/api/v1/plans?from=2026-12-20&to=2026-12-20');
   assert.equal(plans.data.plans.length, 1);
 });
+
+test('find a photo: reads the source page\'s recipe image and keeps it', async () => {
+  const { env, api } = await setup();
+  const r = (await api('POST', '/api/v1/recipes', { ...PANCAKES, sourceUrl: 'https://recipes.example.com/pancakes' })).data.recipe;
+  const realFetch = globalThis.fetch;
+  const seen = [];
+  globalThis.fetch = async (url) => {
+    const u = String(url.url || url);
+    seen.push(u);
+    if (u === 'https://recipes.example.com/pancakes') return new Response('<html><head><meta property="og:image" content="/og.jpg"><script type="application/ld+json">{"@type":"Recipe","name":"Pancakes","image":["https://cdn.example.com/p.jpg"],"recipeIngredient":["1 cup flour"]}</script></head></html>', { headers: { 'content-type': 'text/html' } });
+    if (u === 'https://cdn.example.com/p.jpg') return new Response(new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]), { headers: { 'content-type': 'image/jpeg' } });
+    return new Response('nope', { status: 404 });
+  };
+  try {
+    const out = await api('POST', `/api/v1/recipes/${r.id}/find-photo`, {});
+    assert.equal(out.status, 200, JSON.stringify(out.data));
+    assert.match(out.data.image, /^img\/.+\.jpg$/);
+    assert.deepEqual(seen, ['https://recipes.example.com/pancakes', 'https://cdn.example.com/p.jpg']);
+    // Already has one: nothing is fetched again.
+    const again = await api('POST', `/api/v1/recipes/${r.id}/find-photo`, {});
+    assert.equal(again.data.kept, true);
+    assert.equal(seen.length, 2);
+    // No web page: a clear answer.
+    const plain = (await api('POST', '/api/v1/recipes', { ...PANCAKES, name: 'Toast' })).data.recipe;
+    const none = await api('POST', `/api/v1/recipes/${plain.id}/find-photo`, {});
+    assert.equal(none.status, 422);
+    assert.equal(none.data.code, 'no_source');
+  } finally { globalThis.fetch = realFetch; }
+  assert.ok(env);
+});
