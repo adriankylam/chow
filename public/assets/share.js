@@ -1,5 +1,6 @@
 // A recipe someone shared with a link (/share/#TOKEN). No sign-in: the token is the key, and
 // it never leaves the page except to ask this site's /api/public/share/TOKEN.
+import { siteFor } from './sources.js';
 import { h } from './ui.js';
 import { showIngredient, fmtMinutes } from './ingredients.js';
 
@@ -37,7 +38,8 @@ async function load() {
       h('section', null, h('h2', null, 'Ingredients'), ings),
       h('section', null, h('h2', null, 'Method'), h('ol', { class: 'ch-steps' }, r.steps.map((s) => h('li', { class: 'ch-step' }, s.title ? h('b', null, s.title) : null, h('p', null, s.text)))))),
     (r.notes || []).length ? h('section', null, h('h2', null, 'Notes'), r.notes.map((n) => h('div', null, n.title ? h('b', null, n.title) : null, h('p', null, n.text)))) : null,
-    r.sourceUrl ? h('p', { class: 'muted small' }, 'From ', h('a', { href: r.sourceUrl, rel: 'noopener noreferrer', target: '_blank' }, new URL(r.sourceUrl).hostname)) : null,
+    r.sourceUrl ? h('p', { class: 'muted small' }, 'From ', h('a', { href: r.sourceUrl, rel: 'noopener noreferrer', target: '_blank' }, (siteFor(r.sourceUrl) || {}).name || r.sourceUrl)) : null,
+    r.book && r.book.name ? h('p', { class: 'muted small' }, `From ${r.book.name}${r.book.page ? `, page ${r.book.page}` : ''}`) : null,
     h('p', null, h('button', { type: 'button', class: 'btn', onclick: () => print() }, 'Print'))));
   draw();
 }

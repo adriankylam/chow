@@ -3,6 +3,7 @@
 // Everything here is shared by all households; editing needs the editor role in the recipe's
 // household (recipes) or in any household (the rest).
 
+import { bookName } from '../public/assets/sources.js';
 import { json, error } from './lib/http.js';
 import { nextRev, newId, slugify, parseJSON } from './db.js';
 import { body, clean, text, num, int, token, householdIds, need, needAny, pickHousehold } from './util.js';
@@ -60,6 +61,7 @@ export function cleanRecipe(r, base = {}) {
     nutrition,
     categories: ids(r.categories), tags: ids(r.tags), tools: ids(r.tools),
     sourceUrl: /^https?:\/\//i.test(String(r.sourceUrl || '')) ? clean(r.sourceUrl, 1000) : '',
+    book: r.book && bookName(r.book.name) ? { name: bookName(r.book.name), page: clean(r.book.page, 20) } : null,
     settings: {
       public: !!settings.public, showNutrition: settings.showNutrition !== false, showAssets: !!settings.showAssets,
       disableComments: !!settings.disableComments, locked: !!settings.locked, landscape: !!settings.landscape,
@@ -84,12 +86,14 @@ export function summarize(id, slug, household, d, row = {}) {
     foods: [...new Set(d.ingredients.map((i) => i.food).filter(Boolean))],
     text: words.filter(Boolean).join(' ').toLowerCase().slice(0, 1500),
     dateAdded: d.dateAdded,
+    sourceUrl: d.sourceUrl || '',
+    book: d.book ? d.book.name : '',
   };
 }
 
 function outSummary(r) {
   const s = parseJSON(r.summary, {});
-  return { ...s, id: r.id, slug: r.slug, household: r.household, name: r.name, image: r.image, rating: r.rating, lastMade: r.last_made, createdAt: r.created_at, updatedAt: r.updated_at, rev: r.rev };
+  return { ...s, sourceUrl: s.sourceUrl != null ? s.sourceUrl : r.source_url || '', id: r.id, slug: r.slug, household: r.household, name: r.name, image: r.image, rating: r.rating, lastMade: r.last_made, createdAt: r.created_at, updatedAt: r.updated_at, rev: r.rev };
 }
 
 export function outRecipe(r) {
@@ -289,7 +293,7 @@ async function sync(env, ctx, since) {
   const s = Number.isFinite(since) && since > 0 && since <= rev ? since : 0;
   const q = (sql) => env.DB.prepare(sql).bind(s).all().then((r) => r.results);
   const [recipes, orgs, foods, units, labels, cookbooks, gone, mine] = await Promise.all([
-    q('SELECT id, slug, household, name, summary, image, rating, last_made, created_at, updated_at, rev FROM recipes WHERE rev > ?'),
+    q('SELECT id, slug, household, name, summary, image, rating, last_made, created_at, updated_at, rev, source_url FROM recipes WHERE rev > ?'),
     q('SELECT id, kind, name, slug, on_hand, rev FROM orgs WHERE rev > ?'),
     q('SELECT id, name, plural, description, label, aliases, on_hand, rev FROM foods WHERE rev > ?'),
     q('SELECT id, name, plural, abbrev, plural_abbrev, use_abbrev, fraction, description, aliases, rev FROM units WHERE rev > ?'),
@@ -394,6 +398,12 @@ async function rewriteRecipes(env, field, from, to, note = '') {
   }
   if (field === 'food' || field === 'unit') await env.DB.prepare(`UPDATE items SET ${field} = ? WHERE ${field} = ?`).bind(to, from).run();
   return rows.length;
+}
+
+async function putData(env, row, d) {
+  const rev = await nextRev(env.DB);
+  const sum = summarize(row.id, row.slug, row.household, d, row);
+  await env.DB.prepare('UPDATE recipes SET data = ?, summary = ?, rev = ?, updated_at = ? WHERE id = ?').bind(JSON.stringify(d), JSON.stringify(sum), rev, Date.now(), row.id).run();
 }
 
 async function dropRow(env, table, id, field) {
@@ -709,6 +719,38 @@ export const libraryRoutes = {
   },
 
   // Cookbooks
+  // Recipe books: put recipes in a book, or rename a book everywhere.
+  'POST /api/v1/books/assign': async (req, env, ctx) => {
+    const b = await body(req);
+    const name = bookName(b.name);
+    const ids = (Array.isArray(b.recipes) ? b.recipes : []).slice(0, 500).map(String);
+    let changed = 0;
+    for (const id of ids) {
+      const row = await getRecipeRow(env, id);
+      if (!row || !can(ctx.user, row.household, 'editor')) continue;
+      const d = parseJSON(row.data, {});
+      d.book = name ? { name, page: clean(b.page, 20) || (d.book && bookName(d.book.name).toLowerCase() === name.toLowerCase() ? d.book.page : '') } : null;
+      await putData(env, row, d);
+      changed++;
+    }
+    return json({ changed });
+  },
+  'POST /api/v1/books/rename': async (req, env, ctx) => {
+    const b = await body(req);
+    const from = bookName(b.from).toLowerCase(), to = bookName(b.to);
+    if (!from) return error(400, 'name', 'Which book?');
+    const rows = (await env.DB.prepare("SELECT * FROM recipes WHERE json_extract(data, '$.book.name') IS NOT NULL").all()).results;
+    let changed = 0;
+    for (const row of rows) {
+      const d = parseJSON(row.data, {});
+      if (!d.book || bookName(d.book.name).toLowerCase() !== from || !can(ctx.user, row.household, 'editor')) continue;
+      d.book = to ? { ...d.book, name: to } : null;
+      await putData(env, row, d);
+      changed++;
+    }
+    return json({ changed });
+  },
+
   'POST /api/v1/cookbooks': async (req, env, ctx) => {
     const b = await body(req);
     const household = await pickHousehold(env, ctx, b.household, 'editor');

@@ -250,7 +250,7 @@ function fromPaprikaRecipe(p) {
     name: p.name, description: p.description || '', yieldText: p.servings || '', servings: readYield(p.servings).servings,
     prepMin: minutes(p.prep_time), cookMin: minutes(p.cook_time), totalMin: minutes(p.total_time),
     ingredientLines: lines(p.ingredients), steps, categories: p.categories || [], tags: [], tools: [],
-    notes: p.notes ? [{ title: 'Notes', text: p.notes }] : [], sourceUrl: p.source_url || '',
+    notes: p.notes ? [{ title: 'Notes', text: p.notes }] : [], sourceUrl: p.source_url || '', book: !p.source_url && p.source ? { name: p.source } : null,
     nutrition: p.nutritional_info ? { calories: String(p.nutritional_info).slice(0, 40) } : {},
   };
   return draftRecipe(draft, fileId('paprika', p.uid || p.hash || p.name), { rating: p.rating || null });

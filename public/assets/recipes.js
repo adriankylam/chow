@@ -4,8 +4,9 @@ import { h, icon, img, stars, closeMenus } from './ui.js';
 import { lib, findRecipes, onChange, orgsOf, foodList } from './store.js';
 import { page, canAny, prefs, savePrefs } from './app.js';
 import { fmtMinutes } from './ingredients.js';
+import { sourceGroups } from './sources.js';
 
-const filters = { q: '', categories: [], tags: [], tools: [], foods: [], all: false, minRating: 0, maxMin: 0, sort: '' };
+const filters = { q: '', categories: [], tags: [], tools: [], foods: [], all: false, minRating: 0, maxMin: 0, source: '', sort: '' };
 
 // A checkbox pop-over for picking several things (organisers, foods).
 export function multiPick(anchor, title, options, selected, onPick) {
@@ -63,7 +64,7 @@ export function recipeGrid(list, view = 'cards') {
 export async function renderList(main, params) {
   const fav = !!params.favourites;
   const preset = sessionStorage.getItem('chow:filter');
-  if (preset) { sessionStorage.removeItem('chow:filter'); Object.assign(filters, { q: '', categories: [], tags: [], tools: [], foods: [], all: false, minRating: 0, maxMin: 0 }, JSON.parse(preset)); }
+  if (preset) { sessionStorage.removeItem('chow:filter'); Object.assign(filters, { q: '', categories: [], tags: [], tools: [], foods: [], all: false, minRating: 0, maxMin: 0, source: '' }, JSON.parse(preset)); }
   const view = () => prefs().view || 'cards';
   const results = h('div');
   const count = h('span', { class: 'muted small' });
@@ -88,6 +89,15 @@ export async function renderList(main, params) {
     return h('button', { type: 'button', class: `btn small${n ? ' on' : ''}`, onclick: (e) => multiPick(e.currentTarget, label, options(), filters[key], (ids) => { filters[key] = ids; shown = LIMIT; draw(); }) }, n ? `${label} · ${n}` : label);
   };
   const withCounts = (items, key) => { const c = used(key); return items.map((o) => ({ ...o, count: c.get(o.id) || 0 })).filter((o) => o.count); };
+  function sourceSelect() {
+    const g = sourceGroups(lib.recipes.values());
+    const opts = [h('option', { value: '' }, 'Any source')];
+    if (g.books.length) opts.push(h('optgroup', { label: 'Recipe books' }, g.books.map((b) => h('option', { value: `book:${b.name}`, selected: filters.source.toLowerCase() === `book:${b.name}`.toLowerCase() }, `${b.name} (${b.count})`))));
+    if (g.sites.length) opts.push(h('optgroup', { label: 'Websites' }, g.sites.map((x) => h('option', { value: `site:${x.key}`, selected: filters.source === `site:${x.key}` }, `${x.name} (${x.count})`))));
+    if (g.none) opts.push(h('option', { value: 'none', selected: filters.source === 'none' }, `No source (${g.none})`));
+    if (!g.books.length && !g.sites.length) return null;
+    return h('select', { class: `ch-select small${filters.source ? ' on' : ''}`, 'aria-label': 'Source', onchange: (e) => { filters.source = e.target.value; shown = LIMIT; draw(); } }, opts);
+  }
   function drawChips() {
     chips.replaceChildren(
       chip('Categories', 'categories', () => withCounts(orgsOf('category'), 'categories')),
@@ -95,13 +105,14 @@ export async function renderList(main, params) {
       chip('Tools', 'tools', () => withCounts(orgsOf('tool'), 'tools')),
       chip('Ingredients', 'foods', () => withCounts(foodList().sort((a, b) => a.name.localeCompare(b.name)), 'foods')),
       h('label', { class: 'ch-inline' }, h('input', { type: 'checkbox', checked: filters.all, onchange: (e) => { filters.all = e.target.checked; draw(); } }), 'Match all'),
+      sourceSelect(),
       h('select', { class: 'ch-select small', 'aria-label': 'Rating', onchange: (e) => { filters.minRating = Number(e.target.value); draw(); } },
         [[0, 'Any rating'], [3, '3+ stars'], [4, '4+ stars'], [4.5, '4.5+ stars']].map(([v, l]) => h('option', { value: v, selected: filters.minRating === v }, l))),
       h('select', { class: 'ch-select small', 'aria-label': 'Time', onchange: (e) => { filters.maxMin = Number(e.target.value); draw(); } },
         [[0, 'Any time'], [20, 'Under 20 min'], [30, 'Under 30 min'], [45, 'Under 45 min'], [60, 'Under 1 hour']].map(([v, l]) => h('option', { value: v, selected: filters.maxMin === v }, l))),
       h('select', { class: 'ch-select small', 'aria-label': 'Sort', onchange: (e) => { filters.sort = e.target.value; savePrefs({ sort: e.target.value }); draw(); } },
         [['', 'Best match / A–Z'], ['name', 'A–Z'], ['new', 'Newest'], ['updated', 'Recently changed'], ['rating', 'Top rated'], ['made', 'Recently made'], ['time', 'Quickest'], ['random', 'Shuffle']].map(([v, l]) => h('option', { value: v, selected: filters.sort === v }, l))),
-      (filters.categories.length || filters.tags.length || filters.tools.length || filters.foods.length || filters.minRating || filters.maxMin || filters.q) ? h('button', { type: 'button', class: 'btn small ghost', onclick: () => { Object.assign(filters, { q: '', categories: [], tags: [], tools: [], foods: [], all: false, minRating: 0, maxMin: 0 }); input.value = ''; draw(); } }, 'Clear all') : null,
+      (filters.categories.length || filters.tags.length || filters.tools.length || filters.foods.length || filters.minRating || filters.maxMin || filters.source || filters.q) ? h('button', { type: 'button', class: 'btn small ghost', onclick: () => { Object.assign(filters, { q: '', categories: [], tags: [], tools: [], foods: [], all: false, minRating: 0, maxMin: 0, source: '' }); input.value = ''; draw(); } }, 'Clear all') : null,
     );
   }
   if (!filters.sort && prefs().sort) filters.sort = prefs().sort;

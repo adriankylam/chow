@@ -52,6 +52,10 @@ export async function renderEditor(main, { slug }) {
   const other = num(r.performMin, 'min');
   const total = num(r.totalMin, 'min');
   const source = h('input', { class: 'ch-input', type: 'url', value: r.sourceUrl || '', placeholder: 'https://', oninput: mark });
+  const bookNames = [...new Set([...lib.recipes.values()].map((x) => x.book).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  const bookIn = h('input', { class: 'ch-input', value: (r.book && r.book.name) || '', placeholder: 'e.g. Jamie\'s 30-Minute Meals', list: 'ch-book-names', oninput: mark, maxlength: 120 });
+  const pageIn = h('input', { class: 'ch-input', value: (r.book && r.book.page) || '', placeholder: 'Page', inputmode: 'numeric', oninput: mark, maxlength: 20, style: { maxWidth: '7rem' } });
+  const bookList = h('datalist', { id: 'ch-book-names' }, bookNames.map((n) => h('option', { value: n })));
   const editorHouseholds = state.me.households.filter((x) => canIn(x.id, 'editor'));
   const household = editorHouseholds.length > 1 ? h('select', { class: 'ch-select' }, editorHouseholds.map((x) => h('option', { value: x.id, selected: x.id === (r.household || state.household) }, x.name))) : null;
 
@@ -198,7 +202,7 @@ export async function renderEditor(main, { slug }) {
     const n = (el) => (el.value === '' ? null : Number(el.value));
     const out = {
       ...r, name: name.value.trim(), description: desc.value, servings: n(servings), yieldText: yieldText.value, prepMin: n(prep), cookMin: n(cookT), performMin: n(other), totalMin: n(total),
-      sourceUrl: source.value.trim(), household: household ? household.value : r.household || state.household,
+      sourceUrl: source.value.trim(), book: bookIn.value.trim() ? { name: bookIn.value.trim(), page: pageIn.value.trim() } : null, household: household ? household.value : r.household || state.household,
       ingredients: r.ingredients.filter((i) => i.food || i.foodText || i.original || i.quantity != null || i.title),
       steps: r.steps.filter((s) => (s.text || '').trim() || s.title),
     };
@@ -242,8 +246,10 @@ export async function renderEditor(main, { slug }) {
     h('section', { class: 'ch-sec' }, h('div', { class: 'ch-sec-head' }, h('h2', null, 'Notes'), h('button', { type: 'button', class: 'btn small', onclick: () => { r.notes.push({ title: '', text: '' }); mark(); drawNotes(); } }, icon('plus'), 'Add note')), notesBox),
     h('details', { class: 'ch-sec' }, h('summary', null, h('h2', null, 'Nutrition (per serving)')), nutBox),
     h('details', { class: 'ch-sec' }, h('summary', null, h('h2', null, 'Files')), assetsBox),
-    h('details', { class: 'ch-sec' }, h('summary', null, h('h2', null, 'Source and settings')),
+    h('details', { class: 'ch-sec' }, h('summary', null, h('h2', null, 'Source, book and settings')),
       field('Source address', source),
+      field('Recipe book', h('div', { class: 'ch-row' }, bookIn, pageIn, bookList)),
+      h('p', { class: 'muted small' }, 'For recipes from a printed book. Recipes are grouped by website and book under Sources.'),
       sw('showNutrition', 'Show nutrition'), sw('showAssets', 'Show files to everyone'), sw('disableComments', 'Turn comments off'), sw('landscape', 'Wide layout (ingredients beside the method)'), sw('locked', 'Lock (only the household owner can change it)'),
       h('h3', null, 'Extras'), h('p', { class: 'muted small' }, 'Your own key and value pairs (Mealie "extras").'), extrasBox),
     h('div', { class: 'ch-row', style: { justifyContent: 'flex-end' } }, saveBtn.cloneNode(true)),
