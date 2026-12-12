@@ -1,0 +1,133 @@
+import SwiftUI
+
+/// The week ahead: what's planned each day. Tapping a recipe opens it in the full app.
+struct TodayView: View {
+    @EnvironmentObject private var session: Session
+    @EnvironmentObject private var store: Store
+    let open: (String) -> Void
+    @State private var settings = false
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if let meals = store.meals {
+                    if meals.meals.isEmpty {
+                        ContentUnavailableView {
+                            Label("Nothing planned", systemImage: "fork.knife")
+                        } description: {
+                            Text("Plan the week in Recipes › Meal plan.")
+                        } actions: {
+                            Button("Open the meal plan") { open("plan") }
+                        }
+                        .listRowBackground(Color.clear)
+                    }
+                    ForEach(meals.days) { group in
+                        Section(DayWords.say(group.day, today: meals.today)) {
+                            ForEach(group.meals) { meal in MealRow(meal: meal, open: open) }
+                        }
+                    }
+                } else if let p = store.problem {
+                    ContentUnavailableView("Can't reach Chow", systemImage: "wifi.exclamationmark", description: Text(p))
+                } else {
+                    HStack { Spacer(); ProgressView(); Spacer() }.listRowBackground(Color.clear)
+                }
+            }
+            .listStyle(.insetGrouped)
+            .environment(\.defaultMinListRowHeight, 40)
+            .refreshable { await store.refresh(session: session) }
+            .navigationTitle("This week")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) { HouseholdMenu() }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { settings = true } label: { Image(systemName: "gearshape") }.accessibilityLabel("Settings")
+                }
+            }
+            .sheet(isPresented: $settings) { SettingsSheet() }
+        }
+    }
+}
+
+struct MealRow: View {
+    let meal: MealsAhead.Meal
+    let open: (String) -> Void
+
+    var body: some View {
+        let row = HStack(spacing: 10) {
+            Text(meal.type.capitalized)
+                .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                .frame(width: 70, alignment: .leading)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(meal.title).foregroundStyle(.primary)
+                let sub = [DayWords.minutes(meal.recipe?.totalMin), (meal.note ?? "").isEmpty ? nil : meal.note].compactMap { $0 }
+                if !sub.isEmpty { Text(sub.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary) }
+            }
+            Spacer(minLength: 0)
+        }
+        if let route = meal.route {
+            Button { open(route) } label: { row.contentShape(Rectangle()) }.buttonStyle(.plain)
+        } else {
+            row
+        }
+    }
+}
+
+/// Picks the household when someone belongs to more than one.
+struct HouseholdMenu: View {
+    @EnvironmentObject private var session: Session
+    @EnvironmentObject private var store: Store
+
+    var body: some View {
+        if let me = store.me, me.households.count > 1 {
+            Menu {
+                Picker("Household", selection: Binding(get: { store.household ?? "" }, set: { id in
+                    store.household = id
+                    store.listId = nil
+                    Task { await store.refresh(session: session) }
+                })) {
+                    ForEach(me.households) { Text($0.name).tag($0.id) }
+                }
+            } label: {
+                Image(systemName: "house")
+            }
+            .accessibilityLabel("Household")
+        }
+    }
+}
+
+struct SettingsSheet: View {
+    @EnvironmentObject private var session: Session
+    @EnvironmentObject private var store: Store
+    @Environment(\.dismiss) private var dismiss
+    @State private var confirm = false
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                if let me = store.me {
+                    Section("Signed in") {
+                        LabeledContent("Email", value: me.user.email)
+                        if let role = store.role { LabeledContent("Role", value: role.capitalized) }
+                        if let server = session.link?.server.host { LabeledContent("Server", value: server) }
+                    }
+                }
+                Section {
+                    Button("Clear the offline copy") { Task { await WebHost.shared.clearOffline(); dismiss() } }
+                    Button("Unlink this iPhone", role: .destructive) { confirm = true }
+                } footer: {
+                    Text("Unlinking forgets this phone's sign-in. Your recipes stay on the server. Remove the phone from Settings › Phones on the web to end its token there too.")
+                }
+                Section {
+                    LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")
+                    LabeledContent("Build", value: Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "")
+                }
+            }
+            .navigationTitle("Settings")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .confirmationDialog("Unlink this iPhone?", isPresented: $confirm, titleVisibility: .visible) {
+                Button("Unlink", role: .destructive) { dismiss(); session.signOut() }
+            }
+        }
+    }
+}

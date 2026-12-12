@@ -96,6 +96,11 @@ test('shopping: add a recipe twice merges amounts; remove takes them back off', 
   assert.equal(items.length, 4);
   const one = await api('POST', `/api/v1/lists/${l.id}/items`, { note: 'Paper towels' });
   assert.equal(one.status, 201);
+  // ?words=1 (the iPhone list): each item in words, with an aisle when it has one.
+  const words = (await api('GET', `/api/v1/lists/${l.id}?words=1`)).data;
+  assert.ok(Array.isArray(words.list.aisles));
+  assert.ok(words.items.some((i) => i.text === 'Paper towels'));
+  assert.ok(words.items.some((i) => /^4½ cups? plain flour|plain flour/.test(i.text)), JSON.stringify(words.items.map((i) => i.text)));
   const rev1 = (await api('GET', `/api/v1/lists/${l.id}/rev`)).data.rev;
   await api('PUT', `/api/v1/items/${one.data.items[0].id}`, { checked: true });
   assert.ok((await api('GET', `/api/v1/lists/${l.id}/rev`)).data.rev > rev1);

@@ -29,7 +29,7 @@ const page = (items, url) => {
 };
 async function body(req) { try { return await req.json(); } catch { return {}; } }
 
-async function libMaps(env, unitIds, foodIds, orgIds = []) {
+export async function libMaps(env, unitIds, foodIds, orgIds = []) {
   const pick = async (table, ids) => {
     const list = [...new Set(ids.filter(Boolean))];
     if (!list.length) return new Map();

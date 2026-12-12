@@ -6,6 +6,7 @@ import { json, error } from './lib/http.js';
 import { newId, parseJSON } from './db.js';
 import { body, clean, num, need, pickHousehold } from './util.js';
 import { scaled, showIngredient, mergeItems } from '../public/assets/ingredients.js';
+import { libMaps } from './compat.js';
 
 export function outItem(i) {
   return { id: i.id, list: i.list, position: i.position, checked: !!i.checked, quantity: i.quantity, unit: i.unit, food: i.food, note: i.note, label: i.label, refs: parseJSON(i.refs, []), updatedAt: i.updated_at, checkedAt: i.checked_at };
@@ -23,6 +24,20 @@ export async function listFor(env, ctx, id, min) {
   if (!l) return { fail: error(404, 'not_found', 'No such list') };
   const deny = need(ctx, l.household, min);
   return deny ? { fail: deny } : { list: l };
+}
+
+async function addWords(env, items, list) {
+  const maps = await libMaps(env, items.map((i) => i.unit), items.map((i) => i.food));
+  const labels = new Map((await env.DB.prepare('SELECT id, name, color FROM labels').all()).results.map((l) => [l.id, l]));
+  const order = (list.labelOrder || []).map((id) => (labels.get(id) || {}).name).filter(Boolean);
+  for (const i of items) {
+    const food = i.food && maps.foods.get(i.food);
+    const label = labels.get(i.label || (food && food.label) || '');
+    i.text = showIngredient({ quantity: i.quantity, unit: i.unit, food: i.food, note: i.note }, { units: maps.units, foods: maps.foods }).text || i.note || '';
+    i.aisle = label ? label.name : null;
+    i.aisleColor = label ? label.color : null;
+  }
+  return order;
 }
 
 export async function itemsOf(env, list) {
@@ -174,10 +189,14 @@ export const listRoutes = {
     if (!household) return error(403, 'not_allowed', 'You need to be a cook to make lists');
     return json({ list: outList(await createList(env, household, b.name)) }, { status: 201 });
   },
-  'GET /api/v1/lists/:id': async (req, env, ctx, { id }) => {
+  'GET /api/v1/lists/:id': async (req, env, ctx, { id }, url) => {
     const { list, fail } = await listFor(env, ctx, id, 'viewer');
     if (fail) return fail;
-    return json({ list: outList(list), items: await itemsOf(env, id) });
+    const items = await itemsOf(env, id);
+    // ?words=1: each item also says itself in words, with its aisle name (the iPhone's native list).
+    const out = outList(list);
+    if (url && url.searchParams.get('words')) out.aisles = await addWords(env, items, out);
+    return json({ list: out, items });
   },
   // Cheap check for changes: one row.
   'GET /api/v1/lists/:id/rev': async (req, env, ctx, { id }) => {

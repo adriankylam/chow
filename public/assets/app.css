@@ -438,3 +438,8 @@ body.ch-shared .ch-page { --page-w: 960px; }
   .ch-recipe-body { grid-template-columns: 1fr 2fr; }
   .ch-ing-col { position: static; }
 }
+
+/* Inside the iPhone app (it sets data-shell before the page loads): no app switcher, and the
+   app's own tab bar sits below the page. */
+html[data-shell="ios"] .mini-apps { display: none; }
+html[data-shell="ios"] .ch-topbar { padding-right: 12px; }
