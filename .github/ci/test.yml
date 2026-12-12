@@ -2,9 +2,9 @@ name: test
 on:
   push:
     branches: [main]
-    paths-ignore: ['LICENSE*', '.github/dependabot.yml', '.gitignore']
+    paths-ignore: ['**.md', 'LICENSE*', '.github/dependabot.yml', '.gitignore']
   pull_request:
-    paths-ignore: ['LICENSE*', '.github/dependabot.yml', '.gitignore']
+    paths-ignore: ['**.md', 'LICENSE*', '.github/dependabot.yml', '.gitignore']
   workflow_dispatch:
 
 concurrency:
