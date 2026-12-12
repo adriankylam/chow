@@ -207,3 +207,26 @@ test('a zip of recipe web pages (Recipe Keeper style) and Nextcloud folders', as
   assert.deepEqual(b.recipes.map((r) => r.name).sort(), ['Pesto', 'Scones']);
   assert.equal(b.images.length, 1);
 });
+
+test('Mealie text-only ingredients are read into amounts, and times fall back to prep + cook', async () => {
+  const id = '11111111-2222-3333-4444-555555555555';
+  const db = {
+    recipes: [{ id, name: 'Tikka', prep_time: '30 mins', perform_time: '50 mins', total_time: null, recipe_servings: 4 }],
+    ingredient_units: [{ id: 'aaaaaaaa-0000-0000-0000-000000000001', name: 'cup', plural_name: null, use_abbreviation: false, fraction: true }],
+    ingredient_foods: [{ id: 'bbbbbbbb-0000-0000-0000-000000000001', name: 'yogurt ' }],
+    recipes_ingredients: [
+      { id: 1, recipe_id: id, position: 0, note: '2 cups yogurt', food_id: null, unit_id: null, quantity: 0 },
+      { id: 2, recipe_id: id, position: 1, note: '1 cup all-purpose flour', food_id: null, unit_id: null, quantity: 0 },
+      { id: 3, recipe_id: id, position: 2, note: 'salt to taste', food_id: null, unit_id: null, quantity: 0 },
+    ],
+  };
+  const b = await readImport(new File([makeZip({ 'database.json': JSON.stringify(db) })], 'mealie.zip'));
+  const r = b.recipes[0];
+  assert.equal(r.totalMin, 80);
+  assert.equal(r.ingredients[0].quantity, 2);
+  assert.equal(r.ingredients[0].food, 'bbbbbbbb-0000-0000-0000-000000000001');
+  assert.equal(r.ingredients[0].original, '2 cups yogurt');
+  assert.equal(r.ingredients[1].foodText, 'all-purpose flour', 'the whole phrase stays the food');
+  assert.equal(r.ingredients[2].quantity, null, 'no amount: left as text');
+  assert.equal(r.ingredients[2].note, 'salt to taste');
+});

@@ -10,7 +10,7 @@
 import { openZip, gunzip, isZip, isGzip } from './zip.js';
 import { fromSchema, findRecipe, recipeFromHtml } from './schemaorg.js';
 import { draftToRecipe } from './drafts.js';
-import { minutes, readYield } from './ingredients.js';
+import { minutes, readYield, parseIngredient, unitInfo } from './ingredients.js';
 
 const td = new TextDecoder();
 
@@ -67,7 +67,7 @@ export function fromMealie(db, zip) {
   const foodAliases = groupBy(table(db, 'ingredient_foods_aliases', 'food_aliases'), 'food_id');
   const foodsOnHand = new Set(table(db, 'households_to_ingredient_foods').map((r) => key(r.food_id)));
   out.foods = table(db, 'ingredient_foods', 'foods').map((f) => ({
-    id: dash(f.id), name: f.name, plural: pick(f, 'plural_name') || '', description: f.description || '', label: f.label_id ? dash(f.label_id) : null,
+    id: dash(f.id), name: String(f.name || '').trim(), plural: pick(f, 'plural_name') || '', description: f.description || '', label: f.label_id ? dash(f.label_id) : null,
     on_hand: bool(f.on_hand) || foodsOnHand.has(key(f.id)), aliases: (foodAliases.get(key(f.id)) || []).map((a) => a.name),
   }));
   const toolsOnHand = new Set(table(db, 'households_to_tools').map((r) => key(r.tool_id)));
@@ -104,12 +104,20 @@ export function fromMealie(db, zip) {
       const unit = i.unit_id ? dash(i.unit_id) : null;
       const q = pick(i, 'quantity');
       const plain = !food && !unit;
-      return {
+      const base = {
         id: iid, title: i.title || '', quantity: plain && !q ? null : q, unit, food,
         note: i.note || '', original: pick(i, 'original_text', 'originalText') || (plain ? i.note || '' : ''),
         disableAmount: bool(pick(i, 'disable_amount')) && plain,
         recipe: pick(i, 'referenced_recipe_id') ? dash(i.referenced_recipe_id) : null,
       };
+      // Mealie keeps unparsed ingredients as plain text ("1 cup yogurt"). Read the amount, unit and
+      // food from it, so scaling and shopping lists work; the text is kept as the original.
+      const text = String(i.note || '').trim();
+      if (plain && !q && text && !base.recipe) {
+        const p = parseIngredient(text, { units: out.units, foods: out.foods, tail: false });
+        if (p.quantity != null && (p.food || p.foodText)) return { ...base, ...p, disableAmount: false, original: base.original || text };
+      }
+      return base;
     });
     const st = (steps.get(k) || []).sort((a, b) => (a.position ?? 0) - (b.position ?? 0)).map((s) => ({
       id: dash(s.id), title: s.title || '', text: s.text || '',
@@ -121,12 +129,17 @@ export function fromMealie(db, zip) {
     const s = settings.get(k) || {};
     const ex = {};
     for (const e of [...(extras.get(k) || []), ...(extras2.get(k) || [])]) if (e.key_name) ex[e.key_name] = e.value;
+    // Newer Mealie keeps times in seconds too ("prep_time_seconds"); the text ("30 mins") is the fallback.
+    const secs = (name) => { const v = Number(r[`${name}_seconds`]); return v > 0 ? Math.round(v / 60) : null; };
+    const prepMin = secs('prep_time') ?? minutes(r.prep_time);
+    const cookMin = secs('perform_time') ?? minutes(pick(r, 'perform_time', 'cook_time'));
+    const totalMin = secs('total_time') ?? minutes(r.total_time);
     const servings = Number(pick(r, 'recipe_servings', 'recipe_yield_quantity')) || null;
     const yieldText = String(pick(r, 'recipe_yield') || '');
     out.recipes.push({
       id, household: null, name: r.name || 'Untitled recipe', description: r.description || '',
       servings: servings || readYield(yieldText).servings || null, yieldText,
-      prepMin: minutes(r.prep_time), cookMin: minutes(pick(r, 'perform_time', 'cook_time')), totalMin: minutes(r.total_time),
+      prepMin, cookMin, totalMin: totalMin ?? (prepMin != null || cookMin != null ? (prepMin || 0) + (cookMin || 0) : null),
       ingredients, steps: st,
       notes: (notes.get(k) || []).map((x) => ({ title: x.title || '', text: x.text || '' })),
       nutrition: nut,
@@ -434,13 +447,42 @@ function fromChowExport(j) {
 const RECIPES_PER_BATCH = 25;
 
 // bundle -> server. opts: { household, api, progress, skipImages, scrape }
+// Units the library already has (the starter teaspoon, cup, gram…) are used instead of making a
+// second unit of the same name: the bundle's references are pointed at the existing ones.
+async function sameUnits(bundle, api) {
+  if (!bundle.units || !bundle.units.length) return bundle.units || [];
+  let have = [];
+  try { have = (await api('GET', '/api/v1/sync')).units || []; } catch { return bundle.units; }
+  const byName = new Map();
+  for (const u of have) {
+    const info = unitInfo(u);
+    for (const n of [u.name, u.plural, u.abbrev]) if (n) byName.set(String(n).trim().toLowerCase(), u.id);
+    if (info) byName.set(`base:${info.key}`, u.id);
+  }
+  const ids = new Set(have.map((u) => u.id));
+  const swap = new Map();
+  const keep = [];
+  for (const u of bundle.units) {
+    if (ids.has(u.id)) { keep.push(u); continue; }
+    const info = unitInfo(u);
+    const hit = byName.get(String(u.name || '').trim().toLowerCase()) || (info && byName.get(`base:${info.key}`));
+    if (hit) swap.set(u.id, hit); else keep.push(u);
+  }
+  if (!swap.size) return bundle.units;
+  const fix = (x) => { if (x && x.unit && swap.has(x.unit)) x.unit = swap.get(x.unit); };
+  for (const r of bundle.recipes) for (const i of r.ingredients || []) fix(i);
+  for (const l of bundle.lists || []) for (const i of l.items || []) fix(i);
+  return keep;
+}
+
 export async function runImport(bundle, { household, api, progress = () => {}, shrink }) {
   const totals = {};
   const add = (done) => { for (const [k, v] of Object.entries(done || {})) totals[k] = (totals[k] || 0) + v; };
   const send = (part) => api('POST', '/api/v1/import/batch', { household, source: bundle.source, ...part });
 
   progress('Sending ingredients, units and organisers…');
-  const base = { labels: bundle.labels, units: bundle.units, foods: bundle.foods, orgs: bundle.orgs };
+  const units = await sameUnits(bundle, api);
+  const base = { labels: bundle.labels, units, foods: bundle.foods, orgs: bundle.orgs };
   // Big libraries: foods in slices so one request stays small.
   for (let i = 0; i < Math.max(1, base.foods.length); i += 400) {
     const r = await send({ ...(i === 0 ? base : {}), foods: base.foods.slice(i, i + 400) });
