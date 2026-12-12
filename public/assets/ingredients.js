@@ -104,7 +104,9 @@ export function readAmount(text) {
 // Parse one ingredient line. units/foods: library lists (id, name, plural, abbrev, aliases).
 // -> { quantity, quantityMax, unit, unitText, food, foodText, note, original }
 // unit/food are ids from the library or null (unitText/foodText say what was written).
-export function parseIngredient(line, { units = [], foods = [] } = {}) {
+// tail: false keeps the whole food phrase ("all-purpose flour") instead of matching a shorter known
+// food and moving the other words into the note (imports use this, so the words read as written).
+export function parseIngredient(line, { units = [], foods = [], tail = true } = {}) {
   const original = String(line || '').replace(/\s+/g, ' ').trim();
   let s = original.replace(/^[-*•·▢□☐]\s*/, '');
   const notes = [];
@@ -151,7 +153,7 @@ export function parseIngredient(line, { units = [], foods = [] } = {}) {
   if (count != null) notes.unshift(`${fmtNum(count)} ×`);
   const foodIdx = nameIndex(foods, ['name', 'plural']);
   let food = foodIdx.get(norm(foodText)) || null;
-  if (!food && foodText) {
+  if (!food && foodText && tail) {
     // "large brown onions" -> "brown onions" -> "onions": drop leading words until a known food.
     const words = foodText.split(' ');
     for (let i = 1; i < words.length && !food; i++) {
@@ -174,7 +176,7 @@ export function fmtNum(n, { fraction = true } = {}) {
   const part = n - whole;
   let best = NICE[0];
   for (const f of NICE) if (Math.abs(part - f[0]) < Math.abs(part - best[0])) best = f;
-  if (Math.abs(part - best[0]) > 0.04) return String(Math.round(n * 100) / 100);
+  if (Math.abs(part - best[0]) > 0.015) return String(Math.round(n * 100) / 100);
   const w = best[0] === 1 ? whole + 1 : whole;
   if (!best[1]) return String(w);
   return w ? `${w} ${best[1]}` : best[1];
@@ -217,8 +219,11 @@ export function showIngredient(ing, lib = {}, { scale = 1, system = 'as-written'
   let unitName = unit ? unit.name : ing.unitText || '';
   let unitPlural = unit ? unit.plural || '' : '';
   let unitAbbrev = unit && unit.use_abbrev ? unit.abbrev : '';
-  let fraction = unit ? unit.fraction !== 0 : true;
   const info = unit ? unitInfo(unit) : ing.unitText ? unitInfo({ name: ing.unitText }) : null;
+  // Metric amounts read as decimals (1.7 kg, not 1 ⅔ kg), whatever the unit's fraction flag says.
+  let fraction = info && info.metric ? false : unit ? unit.fraction !== 0 && unit.fraction !== false : true;
+  // Units brought in without a plural (Mealie often has none): borrow it from the matching measure.
+  if (unit && !unitPlural && info) unitPlural = norm(unit.name) === norm(info.name) ? info.plural : `${unit.name}${/(ch|sh|s|x)$/i.test(unit.name) ? 'es' : 's'}`;
   const conv = system !== 'as-written' ? convert(qty, max, info, system) : null;
   if (conv) {
     const b = BY_KEY[conv.unitKey];
