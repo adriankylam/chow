@@ -45,9 +45,14 @@ const norm = (s) => String(s || '').trim().toLowerCase().replace(/\.$/, '');
 export function unitInfo(unit) {
   if (!unit) return null;
   if (unit.key && BY_KEY[unit.key]) return BY_KEY[unit.key];
-  const names = [unit.name, unit.plural, unit.abbrev, ...(unit.aliases || [])].map(norm).filter(Boolean);
+  // One-letter names keep their case: "T" is a tablespoon, "t" a teaspoon. Full names are
+  // matched first, so a unit's own name wins over an alias another unit shares.
+  const key = (n) => { const t = String(n || '').trim(); return t.length === 1 ? t : norm(t); };
+  const own = [unit.name, unit.plural, unit.abbrev].map(key).filter(Boolean);
+  for (const b of BASE_UNITS) if ([b.name, b.plural, b.abbrev].map(key).some((n) => own.includes(n))) return b;
+  const names = [...own, ...(unit.aliases || []).map(key)].filter(Boolean);
   for (const b of BASE_UNITS) {
-    const bn = [b.name, b.plural, b.abbrev, ...b.aliases].map(norm);
+    const bn = [b.name, b.plural, b.abbrev, ...b.aliases].map(key);
     if (names.some((n) => bn.includes(n))) return b;
   }
   return null;

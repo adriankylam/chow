@@ -87,3 +87,29 @@ test('oven temperatures', () => {
   assert.equal(convertTemps('Bake at 350°F for 20 minutes', 'metric'), 'Bake at 175°C for 20 minutes');
   assert.equal(convertTemps('Heat to 180C', 'imperial'), 'Heat to 355°F');
 });
+
+test('unitInfo: T is a tablespoon and t a teaspoon; a unit\'s own name wins', async () => {
+  const { unitInfo } = await import('../public/assets/ingredients.js');
+  assert.equal(unitInfo({ name: 'tablespoon', abbrev: 'tbsp', aliases: ['T', 'tbs'] }).key, 'tbsp');
+  assert.equal(unitInfo({ name: 'teaspoon', abbrev: 'tsp', aliases: ['t'] }).key, 'tsp');
+  assert.equal(unitInfo({ name: 'T' }).key, 'tbsp');
+  assert.equal(unitInfo({ name: 't' }).key, 'tsp');
+});
+
+test('tidy rules: plurals and preparing words group; meaning words stay', async () => {
+  const { foodGroups, orgGroups, singular, splitPrep } = await import('../public/assets/tidyrules.js');
+  assert.equal(singular('tomatoes'), 'tomato');
+  assert.equal(singular('red chillies'), 'red chilli');
+  assert.equal(singular('hummus'), 'hummus');
+  assert.deepEqual(splitPrep('finely chopped red onions'), { base: 'red onions', prep: 'finely chopped' });
+  assert.deepEqual(splitPrep('freshly ground black pepper'), { base: 'freshly ground black pepper', prep: '' });
+  assert.deepEqual(splitPrep('extra virgin olive oil'), { base: 'extra virgin olive oil', prep: '' });
+  const g = foodGroups([{ id: 1, name: 'onion', uses: 2 }, { id: 2, name: 'onions', uses: 9 }, { id: 3, name: 'chopped onion', uses: 1 }, { id: 4, name: 'ground beef', uses: 3 }, { id: 5, name: 'beef', uses: 1 }]);
+  assert.equal(g.length, 1);
+  assert.equal(g[0].target.name, 'onion');
+  assert.equal(g[0].plural, 'onions');
+  assert.deepEqual(g[0].members.map((m) => [m.food.name, m.prep]), [['onions', ''], ['chopped onion', 'chopped']]);
+  const o = orgGroups([{ id: 1, kind: 'tag', name: 'Air Fryer', uses: 3 }, { id: 2, kind: 'tag', name: 'Airfryer', uses: 1 }, { id: 3, kind: 'category', name: 'Air fryer' }]);
+  assert.equal(o.length, 1);
+  assert.equal(o[0].target.name, 'Air Fryer');
+});

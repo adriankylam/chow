@@ -3,6 +3,8 @@
 import { h, icon, api, toast, fail, dialog, confirm, menu } from './ui.js';
 import { lib, onChange, sync } from './store.js';
 import { page, go, canAny } from './app.js';
+import { foodGroups, orgGroups, titleCase } from './tidyrules.js';
+import { unitInfo } from './ingredients.js';
 
 const TABS = [
   ['categories', 'Categories', 'orgs', 'category'],
@@ -11,6 +13,7 @@ const TABS = [
   ['foods', 'Ingredients', 'foods'],
   ['units', 'Units', 'units'],
   ['aisles', 'Aisles', 'labels'],
+  ['clean', 'Clean up'],
   ['tidy', 'Tidy up'],
 ];
 
@@ -83,6 +86,7 @@ export async function renderOrganise(main, { tab }) {
   const search = h('input', { type: 'search', class: 'ch-input', placeholder: 'Find…' });
   const draw = () => {
     if (tab === 'tidy') return drawTidy(body, editor);
+    if (tab === 'clean') return drawClean(body, editor);
     const [, label, table, kind] = TABS.find((t) => t[0] === tab);
     const all = rowsFor(tab);
     const q = search.value.trim().toLowerCase();
@@ -110,7 +114,7 @@ export async function renderOrganise(main, { tab }) {
     h('nav', { class: 'ch-tabs' }, TABS.map(([id, label]) => h('a', { href: `#/organise/${id}`, class: id === tab ? 'on' : '' }, label))),
     body)));
   draw();
-  const off = onChange(() => { if (!main.contains(body)) return off(); if (tab !== 'tidy') draw(); });
+  const off = onChange(() => { if (!main.contains(body)) return off(); if (tab !== 'tidy' && tab !== 'clean') draw(); });
 }
 
 async function drawTidy(body, editor) {
@@ -174,4 +178,81 @@ function photoFinder(editor) {
   };
   draw();
   return box;
+}
+
+// Clean up: ingredient names, tags and units that are the same thing written differently, and
+// names with no capital. Each suggestion can be unticked; nothing changes until "Apply".
+function cleanSuggestions() {
+  const uses = new Map();
+  for (const r of lib.recipes.values()) for (const k of ['foods', 'categories', 'tags', 'tools']) for (const x of r[k] || []) uses.set(x, (uses.get(x) || 0) + 1);
+  const out = [];
+  for (const g of foodGroups([...lib.foods.values()].map((f) => ({ ...f, uses: uses.get(f.id) || 0 })))) {
+    const n = g.members.reduce((a, m) => a + (m.food.uses || 0), 0) + (g.target ? g.target.uses || 0 : 0);
+    out.push({ kind: 'food', g, n, text: [h('b', null, g.target ? g.target.name : g.newName), g.target ? null : h('span', { class: 'ch-badge' }, 'new'), ' ← ',
+      g.members.map((m, i) => [i ? ', ' : '', m.food.name, m.prep ? h('span', { class: 'muted' }, ` (note: ${m.prep})`) : g.target && m.food.name.toLowerCase() === g.target.name.toLowerCase() ? h('span', { class: 'muted' }, ' (a second copy)') : null])] });
+  }
+  for (const g of orgGroups([...lib.orgs.values()].map((o) => ({ ...o, uses: uses.get(o.id) || 0 })))) {
+    out.push({ kind: 'org', g, n: g.members.length, text: [h('b', null, g.target.name), h('span', { class: 'muted' }, ` ${g.target.kind}`), ' ← ', g.members.map((m) => m.name).join(', ')] });
+  }
+  const units = [...lib.units.values()];
+  const byBase = new Map();
+  for (const u of units) { const b = unitInfo(u); if (!b) continue; if (!byBase.has(b.key)) byBase.set(b.key, []); byBase.get(b.key).push(u); }
+  for (const list of byBase.values()) if (list.length > 1) out.push({ kind: 'unit', g: { target: list[0], members: list.slice(1) }, n: list.length - 1, text: [h('b', null, list[0].name), ' ← ', list.slice(1).map((u) => u.name).join(', ')] });
+  for (const o of lib.orgs.values()) if (titleCase(o.name) !== o.name) out.push({ kind: 'caps', o, n: 1, text: [o.name, ' → ', h('b', null, titleCase(o.name)), h('span', { class: 'muted' }, ` ${o.kind}`)] });
+  return out;
+}
+
+function drawClean(body, editor) {
+  const all = cleanSuggestions();
+  const off = new Set();
+  const sections = [
+    ['food', 'Ingredients that are the same thing', 'Plurals, capitals and words like "chopped" or "large" are merged into one ingredient. The extra words move to each recipe\'s ingredient note, so nothing is lost.'],
+    ['org', 'Tags, categories and tools written two ways', ''],
+    ['unit', 'Units that are the same measure', ''],
+    ['caps', 'Names without a capital letter', ''],
+  ];
+  const status = h('p', { class: 'small', role: 'status' });
+  const apply = h('button', { type: 'button', class: 'btn primary', disabled: !editor || !all.length }, icon('check'), `Apply ${all.length} change${all.length === 1 ? '' : 's'}`);
+  const count = () => { const n = all.length - off.size; apply.textContent = `Apply ${n} change${n === 1 ? '' : 's'}`; apply.disabled = !editor || !n; };
+  apply.onclick = async () => {
+    const todo = all.filter((x, i) => !off.has(i));
+    apply.disabled = true;
+    let done = 0;
+    const errors = [];
+    for (const x of todo) {
+      status.textContent = `Working… ${done} of ${todo.length}`;
+      try { await applyOne(x); } catch (e) { errors.push(`${e.message}`); }
+      done++;
+    }
+    await sync().catch(() => null);
+    toast(errors.length ? `Done, with ${errors.length} problem${errors.length === 1 ? '' : 's'}` : 'All cleaned up');
+    drawClean(body, editor);
+    if (errors.length) body.prepend(h('p', { class: 'ch-callout' }, errors.slice(0, 5).join(' · ')));
+  };
+  body.replaceChildren(
+    all.length ? h('p', { class: 'muted' }, 'Chow found these. Untick anything that isn\'t right, then apply.') : h('p', { class: 'muted' }, 'Nothing to clean up. Every ingredient, tag and unit has one name.'),
+    ...sections.map(([kind, title, note]) => {
+      const rows = all.map((x, i) => [x, i]).filter(([x]) => x.kind === kind);
+      if (!rows.length) return null;
+      return h('section', { class: 'ch-clean' }, h('h3', null, `${title} (${rows.length})`), note ? h('p', { class: 'muted small' }, note) : null,
+        h('div', { class: 'ch-table' }, rows.map(([x, i]) => h('label', { class: 'ch-trow' },
+          h('input', { type: 'checkbox', checked: true, disabled: !editor, onchange: (e) => { if (e.target.checked) off.delete(i); else off.add(i); count(); } }),
+          h('span', { class: 'ch-grow' }, x.text),
+          x.kind === 'food' && x.n ? h('span', { class: 'muted small' }, `${x.n} use${x.n === 1 ? '' : 's'}`) : null))));
+    }),
+    all.length && editor ? h('div', { class: 'ch-row' }, apply, status) : null);
+}
+
+async function applyOne(x) {
+  if (x.kind === 'caps') return api('PUT', `/api/v1/orgs/${x.o.id}`, { name: titleCase(x.o.name) });
+  const table = x.kind === 'food' ? 'foods' : x.kind === 'org' ? 'orgs' : 'units';
+  let into = x.g.target && x.g.target.id;
+  if (x.kind === 'food') {
+    if (!into) into = (await api('POST', '/api/v1/foods', { name: x.g.newName, plural: x.g.plural || undefined })).id;
+    else if (x.g.plural && !x.g.target.plural && x.g.plural !== x.g.target.name.toLowerCase()) await api('PUT', `/api/v1/foods/${into}`, { plural: x.g.plural });
+  }
+  for (const m of x.g.members) {
+    const id = (m.food || m).id;
+    await api('POST', `/api/v1/${table}/${id}/merge`, { into, note: m.prep || undefined });
+  }
 }
