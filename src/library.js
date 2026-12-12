@@ -278,7 +278,7 @@ async function uploadBytes(req) {
 }
 
 async function uploadsPaused(env) {
-  const p = await guardPaused(env, 'uploads');
+  const p = await guardPaused(env, 'chow:uploads');
   return p ? error(503, 'paused', `Uploads are paused: ${p.reason}`, { headers: { 'retry-after': String(retryAfter(p)) } }) : null;
 }
 

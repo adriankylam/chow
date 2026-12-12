@@ -23,7 +23,7 @@ function okUrl(u) {
 export async function scrape(env, rawUrl) {
   const url = okUrl(rawUrl);
   if (!url) return { fail: error(400, 'bad_url', 'That doesn\'t look like a web address') };
-  const paused = await guardPaused(env, 'scrape');
+  const paused = await guardPaused(env, 'chow:scrape');
   if (paused) return { fail: error(503, 'paused', `Importing from the web is paused: ${paused.reason}`, { headers: { 'retry-after': String(retryAfter(paused)) } }) };
   let res;
   try {

@@ -48,7 +48,7 @@ export function draftFrom(x) {
 export const aiRoutes = {
   'POST /api/v1/ai/photo': async (req, env) => {
     if (!env.AI) return error(503, 'not_set_up', 'Photo reading needs the AI binding on the chow Worker');
-    const paused = await guardPaused(env, 'ai');
+    const paused = await guardPaused(env, 'chow:ai');
     if (paused) return error(503, 'paused', `Photo reading is paused: ${paused.reason}`, { headers: { 'retry-after': String(retryAfter(paused)) } });
     const type = String(req.headers.get('content-type') || '').split(';')[0];
     if (!/^image\/(jpeg|png|webp)$/.test(type)) return error(415, 'bad_type', 'Send a JPEG, PNG or WebP picture');
