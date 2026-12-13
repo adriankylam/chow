@@ -146,6 +146,10 @@ export async function renderRecipe(main, { slug }) {
   const times = [['Prep', r.prepMin], ['Cook', r.cookMin], ['Other', r.performMin], ['Total', r.totalMin]].filter(([, v]) => v);
   const actions = ((hh() && hh().settings && hh().settings.recipeActions) || []);
 
+  const pickIdea = async () => {
+    const { choosePhoto } = await import('./photoideas.js');
+    if ((await choosePhoto(r)) === 'saved') { const x = lib.recipes.get(r.id); if (x) putRecipeSummary({ ...r, image: x.image }); go(location.hash); }
+  };
   const more = (e) => menu(e.currentTarget, [
     { label: 'I made this', icon: 'check', onclick: async () => { if (await madeItDialog(r)) renderRecipe(main, { slug: r.slug }); } },
     { label: 'Add to meal plan', icon: 'calendar', onclick: () => addToPlanDialog(r) },
@@ -155,6 +159,7 @@ export async function renderRecipe(main, { slug }) {
     { label: 'Duplicate', icon: 'copy', onclick: async () => { try { const c = await api('POST', `/api/v1/recipes/${r.id}/duplicate`); putRecipeSummary(c.recipe); go(`#/r/${c.recipe.slug}/edit`); } catch (er) { fail(er); } } },
     { label: 'Download (JSON)', icon: 'download', onclick: () => download(`${r.slug}.json`, JSON.stringify(r, null, 2)) },
     ...actions.map((a) => ({ label: a.title, icon: 'link', onclick: () => (a.kind === 'post' ? fetch(fillAction(a.url, r), { method: 'POST', mode: 'no-cors', body: JSON.stringify({ id: r.id, slug: r.slug, name: r.name }) }).then(() => toast('Sent')).catch(fail) : window.open(fillAction(a.url, r), '_blank', 'noopener')) })),
+    canEdit ? { label: r.image ? 'Find a different photo' : 'Find a photo', icon: 'camera', onclick: () => pickIdea() } : null,
     canEdit ? 'sep' : null,
     canEdit ? { label: 'Delete', icon: 'trash', danger: true, onclick: async () => { if (await confirm('Delete this recipe?', `${r.name} goes for everyone, with its comments and timeline.`, { ok: 'Delete', danger: true })) { try { await api('DELETE', `/api/v1/recipes/${r.id}`); dropRecipe(r.id); go('#/'); } catch (er) { fail(er); } } } } : null,
   ]);
@@ -188,11 +193,17 @@ export async function renderRecipe(main, { slug }) {
     d.offline ? h('div', { class: 'ch-callout' }, 'Offline: this is the copy saved on this device.') : null,
     h('div', { class: 'ch-recipe-top' },
       r.image ? h('img', { class: 'ch-hero', src: img(r.image), alt: '' })
-        : canEdit && r.sourceUrl ? h('button', { type: 'button', class: 'ch-hero ch-hero-find', onclick: async (e) => {
+        : canEdit ? h('button', { type: 'button', class: 'ch-hero ch-hero-find', onclick: async (e) => {
           const b = e.currentTarget;
-          b.disabled = true; b.textContent = 'Looking on the recipe\'s page…';
-          try { const out = await api('POST', `/api/v1/recipes/${r.id}/find-photo`, {}); putRecipeSummary({ ...r, image: out.image }); toast('Photo added'); go(location.hash); }
-          catch (err) { b.disabled = false; b.replaceChildren(icon('camera'), 'Find a photo'); fail(err); }
+          b.disabled = true;
+          if (r.sourceUrl) {
+            b.textContent = 'Looking on the recipe\'s page…';
+            try { const out = await api('POST', `/api/v1/recipes/${r.id}/find-photo`, {}); putRecipeSummary({ ...r, image: out.image }); toast('Photo added'); go(location.hash); return; }
+            catch (err) { if (err.status === 503) { b.disabled = false; b.replaceChildren(icon('camera'), 'Find a photo'); fail(err); return; } }
+          }
+          b.textContent = 'Looking on other sites…';
+          await pickIdea();
+          b.disabled = false; b.replaceChildren(icon('camera'), 'Find a photo');
         } }, icon('camera'), 'Find a photo') : null,
       h('div', { class: 'ch-recipe-head' },
         h('h1', null, r.name),

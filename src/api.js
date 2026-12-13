@@ -5,6 +5,7 @@ import { libraryRoutes, outRecipe, seedUnits } from './library.js';
 import { planRoutes } from './plans.js';
 import { listRoutes } from './lists.js';
 import { scrapeRoutes } from './scrape.js';
+import { ideaRoutes } from './photoideas.js';
 import { householdRoutes } from './households.js';
 import { importRoutes, exportRoutes } from './importer.js';
 import { aiRoutes } from './ai.js';
@@ -49,6 +50,7 @@ export function makeApi() {
     ...planRoutes,
     ...listRoutes,
     ...scrapeRoutes,
+    ...ideaRoutes,
     ...importRoutes,
     ...exportRoutes,
     ...aiRoutes,

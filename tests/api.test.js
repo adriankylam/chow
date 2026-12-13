@@ -270,3 +270,34 @@ test('find a photo: a page without the recipe (a block page) gives no logo; shar
   assert.deepEqual(s.data.groups[0].recipes.map((x) => x.name).sort(), ['A', 'B']);
   assert.ok(env);
 });
+
+test('photo ideas: other recipe sites and open photos, closest first; preview passes pictures only', async () => {
+  const { api } = await setup();
+  const r = (await api('POST', '/api/v1/recipes', { name: 'Easy Butter Chicken (best ever)', ingredients: [], steps: [{ text: 'Cook.' }], sourceUrl: 'https://www.allrecipes.com/recipe/1/' })).data.recipe;
+  const real = globalThis.fetch;
+  const asked = [];
+  globalThis.fetch = async (u) => {
+    u = String(u); asked.push(u);
+    if (u.includes('recipetineats.com/wp-json')) return Response.json([{ title: { rendered: 'Butter Chicken' }, link: 'https://www.recipetineats.com/butter-chicken/', yoast_head_json: { og_image: [{ url: 'https://www.recipetineats.com/wp-content/uploads/butter-chicken.jpg' }] } }, { title: { rendered: 'Chocolate cake' }, link: 'https://www.recipetineats.com/cake/', yoast_head_json: { og_image: [{ url: 'https://www.recipetineats.com/cake.jpg' }] } }]);
+    if (u.includes('api.openverse.org')) return Response.json({ results: [{ url: 'https://live.staticflickr.com/1/bc.jpg', thumbnail: 'https://api.openverse.org/v1/images/x/thumb/', title: 'Butter chicken at home', creator: 'Sam', license: 'by', license_version: '2.0', foreign_landing_url: 'https://flickr.com/x' }] });
+    if (u.endsWith('.jpg') || u.includes('/thumb/')) return new Response(new Uint8Array([0xff, 0xd8, 0xff]), { headers: { 'content-type': 'image/jpeg' } });
+    if (u.includes('example.org/page')) return new Response('<html>', { headers: { 'content-type': 'text/html' } });
+    return new Response('nope', { status: 404 });
+  };
+  try {
+    const out = await api('POST', `/api/v1/recipes/${r.id}/photo-ideas`, {});
+    assert.equal(out.status, 200, JSON.stringify(out.data));
+    assert.equal(out.data.query, 'Butter Chicken');
+    assert.deepEqual(out.data.ideas.map((x) => x.site), ['RecipeTin Eats', 'Openverse'], 'cake left out: not the dish');
+    assert.match(out.data.ideas[1].credit, /Sam · BY 2\.0/);
+    assert.ok(!asked.some((u) => u.includes('allrecipes')), 'the blocked source site is not asked again');
+    assert.equal((await api('GET', '/api/v1/recipes/' + r.id)).data.recipe.image, null, 'nothing saved yet');
+    const pv = await api('GET', `/api/v1/photo-preview?u=${encodeURIComponent(out.data.ideas[0].url)}`);
+    assert.equal(pv.status, 200);
+    assert.equal(pv.headers.get('content-type'), 'image/jpeg');
+    assert.equal((await api('GET', `/api/v1/photo-preview?u=${encodeURIComponent('https://example.org/page')}`)).status, 422, 'web pages are not passed through');
+    assert.equal((await api('GET', `/api/v1/photo-preview?u=${encodeURIComponent('http://127.0.0.1/x.jpg')}`)).status, 400);
+    const saved = await api('POST', `/api/v1/recipes/${r.id}/image-url`, { url: out.data.ideas[0].url });
+    assert.equal(saved.status, 200);
+  } finally { globalThis.fetch = real; }
+});
