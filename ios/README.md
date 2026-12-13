@@ -27,8 +27,7 @@ cd ios && xcodegen generate     # makes Chow.xcodeproj
 xcodebuild test -project Chow.xcodeproj -scheme Chow -destination 'platform=iOS Simulator,name=iPhone 16'
 ```
 
-The workflow is parked at `ios/ci/ios.yml` while Actions are off. To turn it on, move it to
-`.github/workflows/ios.yml` (the repo is public, so the macOS minutes are free). It builds and
+The workflow is `.github/workflows/ios.yml` (the repo is public, so the macOS minutes are free). It builds and
 tests on every PR that touches `ios/` or `public/`, and after each merge to main signs and
 uploads to TestFlight. That needs the same four repository secrets as Dogear and Pedigree
 (`APPLE_TEAM_ID`, `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8`) and an App Store Connect app
