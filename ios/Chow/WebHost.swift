@@ -28,7 +28,9 @@ final class WebHost: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
         config.userContentController = controller
         let view = WKWebView(frame: .zero, configuration: config)
         view.navigationDelegate = self
-        view.allowsBackForwardNavigationGestures = false
+        // Swipe from the left edge to go back (and from the right to go forward), like Safari.
+        // Every screen in the web app is its own #/ route, so a recipe goes back to the list.
+        view.allowsBackForwardNavigationGestures = true
         view.scrollView.contentInsetAdjustmentBehavior = .never
         view.isOpaque = false
         view.backgroundColor = .systemBackground
