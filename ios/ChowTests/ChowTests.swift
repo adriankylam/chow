@@ -31,7 +31,9 @@ final class ChowTests: XCTestCase {
         XCTAssertEqual(me.households.first?.id, "home")
         XCTAssertEqual(me.households.first?.role, "owner")
         XCTAssertTrue(me.households.first?.canCook ?? false)
-        XCTAssertNotNil(me.user.prefs?.list)
+        // A new person has no saved preferences yet: the server sends "prefs": {}.
+        XCTAssertNotNil(me.user.prefs)
+        XCTAssertNil(me.user.prefs?.list)
     }
 
     func testMealsGroupByDay() throws {
