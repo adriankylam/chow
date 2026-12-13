@@ -12,9 +12,9 @@ import { guardPaused, retryAfter } from './lib/guard.js';
 import { minutes } from '../public/assets/ingredients.js';
 
 export const ORG_KINDS = ['category', 'tag', 'tool'];
-const MAX_IMAGE = 6 * 1024 * 1024;
+export const MAX_IMAGE = 6 * 1024 * 1024;
 const MAX_ASSET = 15 * 1024 * 1024;
-const IMAGE_TYPES = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif', 'image/avif': 'avif' };
+export const IMAGE_TYPES = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif', 'image/avif': 'avif' };
 const NUTRITION = ['calories', 'carbohydrateContent', 'cholesterolContent', 'fatContent', 'fiberContent', 'proteinContent', 'saturatedFatContent', 'sodiumContent', 'sugarContent', 'transFatContent', 'unsaturatedFatContent'];
 
 // ---------- Recipes: shape ----------

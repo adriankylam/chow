@@ -10,9 +10,9 @@ import { can } from './roles.js';
 
 const MAX_HTML = 3 * 1024 * 1024;
 // Pictures that are a site's logo or a stand-in, not the dish.
-const LOGO = /(logo|placeholder|default[-_.]?(image|img|share|og)|brand|favicon|sprite|social[-_]?share|og[-_]?default)/i;
+export const LOGO = /(logo|placeholder|default[-_.]?(image|img|share|og)|brand|favicon|sprite|social[-_]?share|og[-_]?default)/i;
 
-function okUrl(u) {
+export function okUrl(u) {
   try {
     const url = new URL(String(u || '').trim());
     if (!/^https?:$/.test(url.protocol)) return null;

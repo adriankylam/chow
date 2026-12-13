@@ -186,8 +186,18 @@ function photoFinder(editor) {
       note ? h('p', { class: 'small', role: 'status' }, note) : null,
       list.length && !running ? t.el : null,
       editor && list.length ? h('div', { class: 'ch-row' }, running ? h('button', { type: 'button', class: 'btn', onclick: () => { stop = true; } }, 'Stop') : go) : null,
+      editor && misses.length && !running ? h('div', { class: 'ch-row' }, h('button', { type: 'button', class: 'btn', onclick: () => review(misses.map(([r]) => r)) }, icon('search'), `Choose photos from other sites for ${misses.length}`),
+        h('span', { class: 'muted small' }, 'You pick each one; nothing is saved until you do.')) : null,
+      editor && list.length && !running && !misses.length ? h('p', { class: 'small' }, h('button', { type: 'button', class: 'linkish', onclick: () => { const l = missing().filter((r) => picked.has(r.id)); if (!l.length) return toast('Tick recipes first'); review(l); } }, 'Or choose photos from other sites for the ticked recipes')) : null,
       misses.length ? h('details', null, h('summary', { class: 'small' }, `${misses.length} not found`),
         h('ul', { class: 'ch-list small' }, misses.map(([r, why]) => h('li', null, h('a', { href: `#/r/${r.slug}` }, r.name), h('span', { class: 'muted' }, ` · ${why}`))))) : null);
+  };
+  const review = async (list) => {
+    const { reviewPhotos } = await import('./photoideas.js');
+    const saved = await reviewPhotos(list);
+    await sync().catch(() => null);
+    draw(`Saved ${saved} photo${saved === 1 ? '' : 's'} from other sites.`);
+    drawShared();
   };
   const run = async () => {
     const list = missing().filter((r) => picked.has(r.id));
