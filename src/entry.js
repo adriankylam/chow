@@ -3,6 +3,8 @@
 //              services: [{ binding: "CHOW", service: "chow", entrypoint: "ChowHome" }]
 //   ChowSave   Paws' "Save recipe" button: saveFromUrl({ url, email })
 //              services: [{ binding: "CHOW", service: "chow", entrypoint: "ChowSave" }]
+//   ChowShop   Dogear's Shopping tab: lists(), list(id), rev(id), add(id, text), tick(itemId, checked), remove(itemId)
+//              services: [{ binding: "CHOW", service: "chow", entrypoint: "ChowShop" }]
 //   ChowClock  Durable Object that wakes once per due webhook (no cron needed).
 // Every method returns { ok: true, ... } or { ok: false, code, error, status }.
 
@@ -15,6 +17,7 @@ import { scrape } from './scrape.js';
 import { saveRecipe, fetchImage, addTimeline } from './library.js';
 import { parseIngredient } from '../public/assets/ingredients.js';
 import { ownerEmail } from './roles.js';
+import { shopLists, shopList, shopRev, shopAdd, shopTick, shopRemove } from './shop.js';
 
 const ORIGIN = 'https://chow.adrianlam.com';
 
@@ -66,6 +69,16 @@ export class ChowHome extends WorkerEntrypoint {
       return { rev: Number(rev && rev.value) || 0, lastChange: last ? new Date(last.updated_at).toISOString() : null };
     });
   }
+}
+
+// Dogear's Shopping tab. Dogear lets only its owner reach this binding, so it acts as Chow's owner.
+export class ChowShop extends WorkerEntrypoint {
+  lists() { return run(this.env, () => shopLists(this.env)); }
+  list(id) { return run(this.env, () => shopList(this.env, id)); }
+  rev(id) { return run(this.env, () => shopRev(this.env, id)); }
+  add(id, text) { return run(this.env, () => shopAdd(this.env, id, text)); }
+  tick(itemId, checked) { return run(this.env, () => shopTick(this.env, itemId, checked)); }
+  remove(itemId) { return run(this.env, () => shopRemove(this.env, itemId)); }
 }
 
 export class ChowSave extends WorkerEntrypoint {

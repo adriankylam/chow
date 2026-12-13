@@ -15,7 +15,7 @@ import { recordTime } from './lib/timespent.js';
 import { seedUnits } from './library.js';
 import { BASE_UNITS } from '../public/assets/ingredients.js';
 
-export { ChowHome, ChowSave, ChowClock } from './entry.js';
+export { ChowHome, ChowSave, ChowShop, ChowClock } from './entry.js';
 
 const api = makeApi();
 const SERVICE_READS = /^\/api\/v1\/(health|today)\/?$/;

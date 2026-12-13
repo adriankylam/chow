@@ -26,7 +26,7 @@ export async function listFor(env, ctx, id, min) {
   return deny ? { fail: deny } : { list: l };
 }
 
-async function addWords(env, items, list) {
+export async function addWords(env, items, list) {
   const maps = await libMaps(env, items.map((i) => i.unit), items.map((i) => i.food));
   const labels = new Map((await env.DB.prepare('SELECT id, name, color FROM labels').all()).results.map((l) => [l.id, l]));
   const order = (list.labelOrder || []).map((id) => (labels.get(id) || {}).name).filter(Boolean);
