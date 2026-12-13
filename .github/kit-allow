@@ -1,3 +1,0 @@
-# The test workflow is parked at .github/ci/test.yml (no GitHub Actions while Chow is being
-# built). Move it to .github/workflows/ once Adrian says Actions are fine.
-ci-dry-run parked in .github/ci/test.yml until Actions are turned on

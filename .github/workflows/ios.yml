@@ -41,6 +41,10 @@ jobs:
         run: |
           SIM=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for k in sorted(d, reverse=True) if 'iOS' in k for x in d[k] if x['name'].startswith('iPhone')))")
           echo "Simulator $SIM"
+          # Boot it first: tests that load the web app time out on a simulator still starting up.
+          xcrun simctl boot "$SIM" || true
+          xcrun simctl bootstatus "$SIM" -b
+          sleep 20
           set -o pipefail
           xcodebuild test -project Chow.xcodeproj -scheme Chow -destination "id=$SIM" \
             CODE_SIGNING_ALLOWED=NO -resultBundlePath build/tests.xcresult | tail -80
