@@ -24,6 +24,7 @@ const ROUTES = [
   [/^\/timeline$/, () => import('./books.js').then((m) => m.renderTimeline), () => ({})],
   [/^\/cards$/, () => import('./cards.js').then((m) => m.renderCards), () => ({})],
   [/^\/cards\/([^/]+)$/, () => import('./cards.js').then((m) => m.renderCard), (m) => ({ id: m[1] })],
+  [/^\/maps$/, () => import('./maps.js').then((m) => m.renderMaps), () => ({})],
   [/^\/trips$/, () => import('./trips.js').then((m) => m.renderTrips), () => ({})],
   [/^\/trips\/([^/]+)(?:\/(plan|packing|bookings|map|share|info))?$/, () => import('./trips.js').then((m) => m.renderTrip), (m) => ({ id: m[1], tab: m[2] || null })],
   [/^\/settings(?:\/(\w+))?$/, () => import('./settings.js').then((m) => m.renderSettings), (m) => ({ tab: m[1] || 'account' })],
@@ -34,7 +35,7 @@ const IN_APP = !!(window.webkit && window.webkit.messageHandlers && window.webki
 // Sections, each with its own accent: Trips, Cards (iPhone app only) and Meals. Meals pages
 // live under #/meals/...; the old addresses (#/, #/plan, #/r/...) still work.
 const SECTIONS = [
-  { id: 'trips', label: 'Trips', links: [['Trips', '#/trips', 'plane', '/trips']] },
+  { id: 'trips', label: 'Trips', links: [['Trips', '#/trips', 'plane', '/trips'], ['Maps', '#/maps', 'pin', '/maps']] },
   IN_APP ? { id: 'cards', label: 'Cards', links: [['Cards', '#/cards', 'wallet', '/cards']] } : null,
   { id: 'meals', label: 'Meals', links: [
     ['Recipes', '#/meals', 'book', '/'],

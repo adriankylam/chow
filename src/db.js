@@ -162,6 +162,16 @@ export const MIGRATIONS = [
       created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)`,
     `CREATE INDEX IF NOT EXISTS pack_templates_household ON pack_templates(household)`,
   ],
+  // 3: Maps: saved places in lists. list: a list name ('Favourites', 'Coffee'...), or '_home' /
+  // '_work'. place_id is Google's id (the only Google data kept long term); name, address and
+  // the point are what the person saved, so the list still shows without asking Google.
+  [
+    `CREATE TABLE IF NOT EXISTS saved_places (
+      id TEXT PRIMARY KEY, household TEXT NOT NULL, list TEXT NOT NULL DEFAULT 'Favourites', place_id TEXT NOT NULL DEFAULT '',
+      name TEXT NOT NULL, address TEXT NOT NULL DEFAULT '', lat REAL, lng REAL, note TEXT NOT NULL DEFAULT '',
+      created_by TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)`,
+    `CREATE INDEX IF NOT EXISTS saved_places_household ON saved_places(household, list)`,
+  ],
 ];
 
 let ready = null;
