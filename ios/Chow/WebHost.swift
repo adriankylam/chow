@@ -14,6 +14,8 @@ final class WebHost: NSObject, WKNavigationDelegate, WKScriptMessageHandler, WKS
     private let assets = WebAssets()
     weak var session: Session?
     private var loaded = false
+    /// True once the page has finished loading; a route set before that would be lost.
+    private var ready = false
     /// A route asked for before the page first loaded.
     private var pending: String?
 
@@ -52,6 +54,7 @@ final class WebHost: NSObject, WKNavigationDelegate, WKScriptMessageHandler, WKS
         assets.link = link
         if !loaded {
             loaded = true
+            ready = false
             webView.load(URLRequest(url: pending.flatMap { URL(string: $0, relativeTo: Self.origin) } ?? Self.origin))
             pending = nil
         }
@@ -60,8 +63,7 @@ final class WebHost: NSObject, WKNavigationDelegate, WKScriptMessageHandler, WKS
     /// Shows a route such as "#/r/<slug>" in the web app.
     func show(route: String) {
         let hash = route.hasPrefix("#") ? route : "#/\(route)"
-        guard loaded else { pending = hash; return }
-        if webView.url == nil { webView.load(URLRequest(url: URL(string: hash, relativeTo: Self.origin)!)); return }
+        guard loaded, ready else { pending = hash; return }
         webView.evaluateJavaScript("location.hash = \(Self.jsString(hash))")
     }
 
@@ -75,6 +77,7 @@ final class WebHost: NSObject, WKNavigationDelegate, WKScriptMessageHandler, WKS
     func reset() {
         assets.link = nil
         loaded = false
+        ready = false
         WKWebsiteDataStore.default().removeData(
             ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast) {}
         webView.loadHTMLString("", baseURL: nil)
@@ -84,7 +87,17 @@ final class WebHost: NSObject, WKNavigationDelegate, WKScriptMessageHandler, WKS
     func clearOffline() async {
         await WKWebsiteDataStore.default().removeData(
             ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast)
-        if loaded { webView.load(URLRequest(url: Self.origin)) }
+        if loaded { ready = false; webView.load(URLRequest(url: Self.origin)) }
+    }
+
+    // The page has loaded: go to a tab's route asked for while it was loading (tapping Cards
+    // right after opening the app used to show Recipes).
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        ready = true
+        if let hash = pending {
+            pending = nil
+            webView.evaluateJavaScript("if (location.hash !== \(Self.jsString(hash))) location.hash = \(Self.jsString(hash))")
+        }
     }
 
     static func jsString(_ s: String) -> String {
