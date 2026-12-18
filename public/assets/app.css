@@ -799,7 +799,6 @@ html[data-shell="ios"] .ch-dialog { max-width: calc(100vw - 24px); overflow-x: h
   .ch-map-panel { top: auto; left: 0; right: 0; bottom: 0; width: auto; max-height: 55%; border-radius: 16px 16px 0 0; }
   .ch-map-tools.bottom { bottom: calc(55% + 12px); }
 }
-<<<<<<< HEAD
 
 /* Flights: stat tiles, route map, top lists, flight rows, airport picker */
 .ch-fl-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 4px 0 12px; }
@@ -904,7 +903,6 @@ button.ch-fl-bar:hover .ch-fl-bar-k { color: var(--mini-accent); }
   .ch-fl-cmap { height: 300px; }
   .ch-fl-checks { grid-template-columns: 1fr; }
 }
-=======
 .ch-today-go { display: grid; gap: 10px; margin: -4px 0 16px; }
 .ch-go { display: flex; align-items: center; gap: 12px; margin: 0; padding: 12px 16px; color: inherit; border-left: 4px solid var(--sec-trips); }
 .ch-go > svg { width: 22px; height: 22px; color: var(--sec-trips); }
@@ -933,7 +931,6 @@ button.ch-fl-bar:hover .ch-fl-bar-k { color: var(--mini-accent); }
 .ch-inbox-head .i { width: 16px; height: 16px; color: #0e7490; }
 .ch-inbox-row { display: flex; align-items: center; gap: 8px; padding-top: 8px; border-top: 1px solid var(--mini-line, #d9dee5); }
 .ch-side-btn[hidden] { display: none; }
->>>>>>> origin/main
 /* Maps search suggestions */
 .ch-map-search { position: relative; }
 .ch-map-suggest { position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 20; background: var(--mini-surface); border: 1px solid var(--mini-line); border-radius: 14px; box-shadow: 0 8px 24px rgb(0 0 0 / .18); padding: 4px; max-height: 320px; overflow: auto; }
@@ -959,3 +956,37 @@ button.ch-fl-bar:hover .ch-fl-bar-k { color: var(--mini-accent); }
   .ch-pass.big .ch-pass-logo { width: 40px; height: 40px; }
   .ch-pass.big .ch-pass-name { font-size: 20px; display: block; }
 }
+
+/* Live location page (/share/live/) */
+.ch-live-map { height: min(62vh, 560px); border-radius: 12px; overflow: hidden; }
+.ch-live-card { padding: 0; overflow: hidden; }
+.ch-live-eta { font-size: 1.15rem; font-weight: 600; display: flex; align-items: center; gap: 6px; }
+
+/* Maps, Google/Apple-style additions (18 Dec): photos strip, filters, stops, search this area,
+   live sharing bar, reviews. */
+.ch-map-tools.bottom { flex-direction: column; bottom: 178px; }
+.ch-map-btn.on { background: var(--sec-trips); color: #fff; }
+.ch-map-area { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); z-index: 3; box-shadow: 0 2px 8px rgb(0 0 0 / 18%); }
+@media (min-width: 761px) { .ch-map-area { left: calc(50% + 200px); } }
+.ch-map-sharing { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 3; display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 14px; background: var(--mini-surface); box-shadow: 0 2px 10px rgb(0 0 0 / 20%); font-size: 13px; max-width: calc(100% - 24px); }
+.ch-map-sharing svg { width: 16px; height: 16px; color: #16a34a; flex: none; }
+.ch-mchip.small { padding: 3px 9px; font-size: 12px; }
+.ch-mchip.static { cursor: default; }
+.ch-map-chips.wrap { padding: 0 0 8px; }
+.ch-mfilters, .ch-mopts { padding: 0 12px 8px; align-items: center; }
+.ch-mopts .muted { margin-left: 4px; }
+.ch-mrow-end { flex: none; white-space: nowrap; }
+.ch-mphotos { display: flex; gap: 6px; overflow-x: auto; scroll-snap-type: x mandatory; margin: 0 -14px; }
+.ch-mphotos .ch-mphoto { margin: 0; flex: 0 0 85%; scroll-snap-align: start; }
+.ch-mphotos .ch-mphoto:only-child { flex-basis: 100%; }
+.ch-mreviews { margin: 10px 0; }
+.ch-mreviews summary { display: flex; align-items: center; gap: 6px; cursor: pointer; font-weight: 600; font-size: 14px; }
+.ch-mreviews summary svg { width: 16px; height: 16px; }
+.ch-mreviews blockquote { margin: 8px 0; padding: 8px 10px; border-left: 3px solid var(--mini-line); }
+.ch-mreviews blockquote p { margin: 4px 0 0; }
+.ch-mvias { display: flex; flex-direction: column; gap: 4px; }
+.ch-mvia { display: flex; align-items: center; gap: 6px; padding: 4px 8px; border: 1px dashed var(--mini-line); border-radius: 8px; font-size: 13px; }
+.ch-mvia-n { width: 18px; height: 18px; border-radius: 50%; background: var(--sec-trips); color: #fff; font-size: 11px; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.ch-malong { margin: 8px 0; }
+.ch-linklike { border: 0; background: none; padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.ch-mfacts .icon-btn.small { margin-left: 4px; }

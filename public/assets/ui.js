@@ -75,6 +75,15 @@ const ICONS = {
   plane: '<path d="M21 15.5 13.5 11V5.5a1.5 1.5 0 0 0-3 0V11L3 15.5v2l7.5-2.5v4L8 20.5V22l4-1 4 1v-1.5L13.5 19v-4l7.5 2.5z"/>',
   wallet: '<rect x="3" y="6" width="18" height="14" rx="2.5"/><path d="M3 10h18M7 3.5h10"/><circle cx="16.5" cy="15" r="1.2"/>',
   pin: '<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/>',
+  bolt: '<path d="M13 3 5 13.5h6L10 21l8-10.5h-6z"/>',
+  fuel: '<path d="M5 20V5.5A1.5 1.5 0 0 1 6.5 4h6A1.5 1.5 0 0 1 14 5.5V20M3.5 20h12M5 10h9"/><path d="M14 8.5h1.5a1.5 1.5 0 0 1 1.5 1.5v6a1.5 1.5 0 0 0 3 0V8l-2.5-2.5"/>',
+  parking: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M10 16.5v-9h3a2.8 2.8 0 0 1 0 5.6h-3"/>',
+  toilet: '<circle cx="8" cy="5" r="1.6"/><circle cx="16" cy="5" r="1.6"/><path d="M6 21v-5H4.8l1.5-7h3.4l1.5 7H10v5M14.5 21V9h3v12M12 4v17"/>',
+  cash: '<rect x="3" y="6.5" width="18" height="11" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6.5 9.5v5M17.5 9.5v5"/>',
+  layers: '<path d="m12 4 9 4.5-9 4.5-9-4.5z"/><path d="m3 13 9 4.5 9-4.5"/>',
+  nav: '<path d="M12 3 19 20l-7-4-7 4z"/>',
+  live: '<circle cx="12" cy="12" r="2.2"/><path d="M8 8a5.6 5.6 0 0 0 0 8M16 8a5.6 5.6 0 0 1 0 8M5.2 5.2a9.6 9.6 0 0 0 0 13.6M18.8 5.2a9.6 9.6 0 0 1 0 13.6"/>',
+  school: '<path d="m2.5 9 9.5-5 9.5 5-9.5 5z"/><path d="M6 11v5c2 2 10 2 12 0v-5M21.5 9v6"/>',
   bag: '<rect x="4" y="7" width="16" height="13.5" rx="2.5"/><path d="M9 7V5a3 3 0 0 1 6 0v2M4 12h16"/>',
   train: '<rect x="5.5" y="3" width="13" height="14" rx="3"/><path d="M5.5 10h13M9 21l1.5-4M15 21l-1.5-4"/><circle cx="9" cy="13.5" r=".9"/><circle cx="15" cy="13.5" r=".9"/>',
   bed: '<path d="M3 18V6M3 14h18v4M21 14v-2.5a3 3 0 0 0-3-3h-7v5.5"/><circle cx="7" cy="11" r="2"/>',
@@ -147,6 +156,9 @@ export function toast(msg, { action, onAction, ms = 3500 } = {}) {
   toastEl.classList.add('show');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => toastEl.classList.remove('show'), ms);
+  // A handle, for a toast that shows progress.
+  const el = toastEl;
+  return { set: (m) => { const sp = el.querySelector('span'); if (sp) sp.textContent = m; }, close: () => { clearTimeout(toastTimer); el.classList.remove('show'); } };
 }
 export function fail(err) { toast(err && err.message ? err.message : 'Something went wrong'); console.warn(err); }
 

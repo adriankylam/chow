@@ -115,15 +115,34 @@ export function summarise(days) {
 
 // ---------- Google Maps ----------
 
-export async function placeSearch(env, q, near) {
-  const b = { textQuery: q, pageSize: 8, languageCode: 'en' };
-  if (near) b.locationBias = { circle: { center: { latitude: near.lat, longitude: near.lng }, radius: 30000 } };
+// opts: open (open now), minRating (1-5), price ([1-4]), area ({ s, w, n, e }: only inside the
+// map's view), along (an encoded route: places along it), rich (rating, price and open now on
+// each result; Google bills that as its Enterprise search, so only when a filter asks for it).
+const PRICE_LEVELS = ['PRICE_LEVEL_INEXPENSIVE', 'PRICE_LEVEL_MODERATE', 'PRICE_LEVEL_EXPENSIVE', 'PRICE_LEVEL_VERY_EXPENSIVE'];
+const PRICE_TEXT = { PRICE_LEVEL_FREE: 'Free', PRICE_LEVEL_INEXPENSIVE: '$', PRICE_LEVEL_MODERATE: '$$', PRICE_LEVEL_EXPENSIVE: '$$$', PRICE_LEVEL_VERY_EXPENSIVE: '$$$$' };
+export function searchBody(q, near, opts = {}) {
+  const b = { textQuery: q, pageSize: opts.along || opts.area ? 12 : 8, languageCode: 'en' };
+  if (opts.area) b.locationRestriction = { rectangle: { low: { latitude: opts.area.s, longitude: opts.area.w }, high: { latitude: opts.area.n, longitude: opts.area.e } } };
+  else if (near) b.locationBias = { circle: { center: { latitude: near.lat, longitude: near.lng }, radius: 30000 } };
+  if (opts.along) b.searchAlongRouteParameters = { polyline: { encodedPolyline: opts.along } };
+  if (opts.open) b.openNow = true;
+  if (opts.minRating) b.minRating = Math.min(5, Math.max(1, Number(opts.minRating)));
+  if (opts.price && opts.price.length) b.priceLevels = opts.price.map((n) => PRICE_LEVELS[n - 1]).filter(Boolean);
+  return b;
+}
+export const richSearch = (opts = {}) => !!(opts.rich || opts.open || opts.minRating || (opts.price && opts.price.length));
+export async function placeSearch(env, q, near, opts = {}) {
+  const b = searchBody(q, near, opts);
+  const extra = richSearch(opts) ? ',places.rating,places.userRatingCount,places.priceLevel,places.currentOpeningHours.openNow' : '';
   const d = await getJSON('https://places.googleapis.com/v1/places:searchText', {
     method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-goog-api-key': env.GOOGLE_MAPS_KEY, 'x-goog-fieldmask': 'places.id,places.displayName,places.formattedAddress,places.location,places.addressComponents,places.primaryTypeDisplayName' },
+    headers: { 'content-type': 'application/json', 'x-goog-api-key': env.GOOGLE_MAPS_KEY, 'x-goog-fieldmask': 'places.id,places.displayName,places.formattedAddress,places.location,places.addressComponents,places.primaryTypeDisplayName' + extra },
     body: JSON.stringify(b),
   });
   return (d && d.places || []).map((p) => ({
+    ...(p.rating ? { rating: p.rating, ratings: p.userRatingCount || 0 } : {}),
+    ...(p.priceLevel ? { price: PRICE_TEXT[p.priceLevel] || '' } : {}),
+    ...(p.currentOpeningHours ? { openNow: !!p.currentOpeningHours.openNow } : {}),
     id: p.id, name: (p.displayName && p.displayName.text) || '', address: p.formattedAddress || '',
     lat: p.location && p.location.latitude, lng: p.location && p.location.longitude,
     country: ((p.addressComponents || []).find((c) => (c.types || []).includes('country')) || {}).shortText || '',
@@ -148,7 +167,7 @@ export async function placeSuggest(env, q, near, session) {
 
 // One place's card: rating, hours, phone, website and up to 4 photos (Google's Enterprise
 // fields; asked only when a place is opened, cached for a day).
-const DETAIL_FIELDS = 'id,displayName,formattedAddress,location,primaryTypeDisplayName,rating,userRatingCount,priceLevel,currentOpeningHours.openNow,regularOpeningHours.weekdayDescriptions,nationalPhoneNumber,internationalPhoneNumber,websiteUri,googleMapsUri,photos.name,photos.authorAttributions';
+const DETAIL_FIELDS = 'id,displayName,formattedAddress,location,primaryTypeDisplayName,rating,userRatingCount,priceLevel,currentOpeningHours.openNow,regularOpeningHours.weekdayDescriptions,nationalPhoneNumber,internationalPhoneNumber,websiteUri,googleMapsUri,photos.name,photos.authorAttributions,reviews,editorialSummary,reservable,servesBreakfast,takeout,delivery,dineIn';
 export async function placeDetails(env, id, session = '') {
   const p = await getJSON(`https://places.googleapis.com/v1/places/${encodeURIComponent(id)}?languageCode=en${session ? `&sessionToken=${encodeURIComponent(session)}` : ''}`, {
     headers: { 'x-goog-api-key': env.GOOGLE_MAPS_KEY, 'x-goog-fieldmask': DETAIL_FIELDS },
@@ -161,18 +180,29 @@ export async function placeDetails(env, id, session = '') {
     openNow: p.currentOpeningHours ? !!p.currentOpeningHours.openNow : null,
     hours: (p.regularOpeningHours && p.regularOpeningHours.weekdayDescriptions) || [],
     phone: p.nationalPhoneNumber || p.internationalPhoneNumber || '', website: p.websiteUri || '', google: p.googleMapsUri || '',
-    photos: (p.photos || []).slice(0, 4).map((ph) => ({ name: ph.name, by: ((ph.authorAttributions || [])[0] || {}).displayName || '' })),
+    photos: (p.photos || []).slice(0, 8).map((ph) => ({ name: ph.name, by: ((ph.authorAttributions || [])[0] || {}).displayName || '' })),
+    summary: (p.editorialSummary && p.editorialSummary.text) || '',
+    reviews: (p.reviews || []).slice(0, 5).map((x) => ({
+      rating: x.rating || null, when: x.relativePublishTimeDescription || '', by: (x.authorAttribution && x.authorAttribution.displayName) || '',
+      text: String((x.text && x.text.text) || (x.originalText && x.originalText.text) || '').slice(0, 600),
+    })).filter((x) => x.text),
+    // What Google knows about booking and ordering (Google doesn't give menu or booking links).
+    offers: [p.reservable ? 'Takes bookings' : null, p.dineIn ? 'Dine in' : null, p.takeout ? 'Takeaway' : null, p.delivery ? 'Delivery' : null].filter(Boolean),
   };
 }
 
 // Satellite tiles (Google Map Tiles API). The session token lasts about two weeks; it is kept
 // in the edge cache and renewed when Google says it has expired.
-async function tileSession(env, req, ctx, fresh = false) {
+const TILE_SESSIONS = {
+  satellite: { mapType: 'satellite', language: 'en-AU', region: 'AU' },
+  traffic: { mapType: 'roadmap', language: 'en-AU', region: 'AU', layerTypes: ['layerTraffic'], overlay: true },
+};
+async function tileSession(env, req, ctx, fresh = false, kind = 'satellite') {
   const cache = globalThis.caches && globalThis.caches.default;
-  const key = new Request(`${new URL(req.url).origin}/__tile-session/satellite`);
+  const key = new Request(`${new URL(req.url).origin}/__tile-session/${kind}`);
   if (cache && !fresh) { const hit = await cache.match(key); if (hit) return (await hit.json()).session; }
   const d = await getJSON(`https://tile.googleapis.com/v1/createSession?key=${encodeURIComponent(env.GOOGLE_MAPS_KEY)}`, {
-    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mapType: 'satellite', language: 'en-AU', region: 'AU' }),
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(TILE_SESSIONS[kind]),
   });
   if (cache && d.session) {
     const put = cache.put(key, new Response(JSON.stringify({ session: d.session }), { headers: { 'cache-control': 'public, max-age=86400' } }));
@@ -185,21 +215,50 @@ const MODES = { transit: 'TRANSIT', drive: 'DRIVE', walk: 'WALK', bike: 'BICYCLE
 const secs = (s) => Math.round(parseFloat(String(s || '0').replace('s', '')) || 0);
 
 // Routes between two points. For transit: each leg with line, stops and times.
-export async function routes(env, { from, to, mode = 'transit', at, arrive = false }) {
+// opts: via ([{lat,lng}], stops on the way; not for transit), avoid (['tolls','highways',
+// 'ferries'], driving), prefer ('less_walking' | 'fewer_transfers', transit), only (['train',
+// 'tram','bus'], transit).
+const TRANSIT_ONLY = { train: ['TRAIN', 'RAIL', 'SUBWAY'], tram: ['LIGHT_RAIL'], bus: ['BUS'] };
+const pt = (p) => ({ location: { latLng: { latitude: p.lat, longitude: p.lng } } });
+export function routeBody({ from, to, mode = 'transit', at, arrive = false, via = [], avoid = [], prefer = '', only = [] }, now = Date.now()) {
   const travelMode = MODES[mode] || 'TRANSIT';
-  const b = {
-    origin: { location: { latLng: { latitude: from.lat, longitude: from.lng } } },
-    destination: { location: { latLng: { latitude: to.lat, longitude: to.lng } } },
-    travelMode, languageCode: 'en-AU', units: 'METRIC', computeAlternativeRoutes: travelMode === 'TRANSIT',
-  };
+  const b = { origin: pt(from), destination: pt(to), travelMode, languageCode: 'en-AU', units: 'METRIC', computeAlternativeRoutes: !(via && via.length) && travelMode !== 'BICYCLE' };
+  if (via && via.length && travelMode !== 'TRANSIT') b.intermediates = via.slice(0, 8).map(pt);
   if (at && travelMode === 'TRANSIT') b[arrive ? 'arrivalTime' : 'departureTime'] = new Date(at).toISOString();
-  if (at && travelMode === 'DRIVE' && !arrive && Date.parse(at) > Date.now()) { b.departureTime = new Date(at).toISOString(); b.routingPreference = 'TRAFFIC_AWARE'; }
+  if (travelMode === 'DRIVE') {
+    b.routingPreference = 'TRAFFIC_AWARE';
+    if (at && !arrive && Date.parse(at) > now) b.departureTime = new Date(at).toISOString();
+    const a = new Set(avoid || []);
+    if (a.size) b.routeModifiers = { avoidTolls: a.has('tolls'), avoidHighways: a.has('highways'), avoidFerries: a.has('ferries') };
+  }
+  if (travelMode === 'TRANSIT') {
+    const tp = {};
+    const modes = (only || []).flatMap((m) => TRANSIT_ONLY[m] || []);
+    if (modes.length) tp.allowedTravelModes = [...new Set(modes)];
+    if (prefer === 'less_walking') tp.routingPreference = 'LESS_WALKING';
+    if (prefer === 'fewer_transfers') tp.routingPreference = 'FEWER_TRANSFERS';
+    if (Object.keys(tp).length) b.transitPreferences = tp;
+  }
+  return b;
+}
+export async function routes(env, opts) {
+  const travelMode = MODES[opts.mode] || 'TRANSIT';
+  // Driving "arrive by": Google only takes a leaving time, so ask once for the time it takes,
+  // then again leaving that long before (with the traffic expected then).
+  if (travelMode === 'DRIVE' && opts.arrive && opts.at) {
+    const first = await routes(env, { ...opts, arrive: false, at: null });
+    const mins = first.length ? first[0].minutes : 0;
+    const leave = new Date(Date.parse(opts.at) - (mins + 5) * 60000).toISOString();
+    const out = Date.parse(leave) > Date.now() ? await routes(env, { ...opts, arrive: false, at: leave }) : first;
+    return out.map((r) => ({ ...r, leaves: new Date(Date.parse(opts.at) - r.minutes * 60000).toISOString(), arrives: opts.at }));
+  }
+  const b = routeBody(opts);
   const d = await getJSON('https://routes.googleapis.com/directions/v2:computeRoutes', {
     method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-goog-api-key': env.GOOGLE_MAPS_KEY, 'x-goog-fieldmask': 'routes.duration,routes.distanceMeters,routes.polyline.encodedPolyline,routes.legs.steps.travelMode,routes.legs.steps.staticDuration,routes.legs.steps.distanceMeters,routes.legs.steps.transitDetails,routes.legs.steps.navigationInstruction' },
+    headers: { 'content-type': 'application/json', 'x-goog-api-key': env.GOOGLE_MAPS_KEY, 'x-goog-fieldmask': 'routes.duration,routes.distanceMeters,routes.polyline.encodedPolyline,routes.legs.steps.travelMode,routes.legs.steps.staticDuration,routes.legs.steps.distanceMeters,routes.legs.steps.transitDetails,routes.legs.steps.navigationInstruction,routes.routeLabels' },
     body: JSON.stringify(b),
   });
-  return (d && d.routes || []).slice(0, 3).map((r) => outRoute(r, travelMode));
+  return (d && d.routes || []).slice(0, 3).map((r) => ({ ...outRoute(r, travelMode), ...(r.routeLabels ? { labels: r.routeLabels } : {}) }));
 }
 
 export function outRoute(r, travelMode) {
@@ -268,6 +327,14 @@ export async function ptvStops(env, q) {
   return (d.stops || []).slice(0, 10).map((s) => ({ id: s.stop_id, type: s.route_type, kind: PTV_TYPES[s.route_type] || 'Stop', name: s.stop_name, suburb: s.stop_suburb || '' }));
 }
 
+// Stops near a point, nearest first (distance in metres).
+export async function ptvNear(env, at, { types = [], within = 800, max = 6 } = {}) {
+  const t = types.length ? types.map((x) => `&route_types=${Number(x)}`).join('') : '';
+  const d = await getJSON(await ptvUrl(env, `/v3/stops/location/${at.lat.toFixed(5)},${at.lng.toFixed(5)}?max_results=${max}&max_distance=${within}${t}`));
+  return (d.stops || []).map((s) => ({ id: s.stop_id, type: s.route_type, kind: PTV_TYPES[s.route_type] || 'Stop', name: s.stop_name, suburb: s.stop_suburb || '', lat: s.stop_latitude, lng: s.stop_longitude, meters: Math.round(s.stop_distance || 0) }))
+    .sort((a, b) => a.meters - b.meters);
+}
+
 export async function ptvDepartures(env, type, stop, now = Date.now()) {
   const d = await getJSON(await ptvUrl(env, `/v3/departures/route_type/${Number(type)}/stop/${Number(stop)}?max_results=4&expand=Route&expand=Direction&expand=Disruption`));
   const routesById = d.routes || {};
@@ -284,6 +351,30 @@ export async function ptvDepartures(env, type, stop, now = Date.now()) {
 
 // ---------- Routes ----------
 
+export function searchOpts(sp) {
+  const area = String(sp.get('area') || '').split(',').map(Number);
+  const price = String(sp.get('price') || '').split(',').map(Number).filter((n) => n >= 1 && n <= 4);
+  return {
+    open: sp.get('open') === '1', minRating: Number(sp.get('minRating')) || 0, price,
+    area: area.length === 4 && area.every(Number.isFinite) && area[0] < area[2] ? { s: area[0], w: area[1], n: area[2], e: area[3] } : null,
+    rich: sp.get('rich') === '1',
+  };
+}
+export function aqiLabel(v) {
+  if (v == null) return '';
+  return v <= 50 ? 'Good' : v <= 100 ? 'Moderate' : v <= 150 ? 'Unhealthy for some' : v <= 200 ? 'Unhealthy' : 'Very unhealthy';
+}
+export async function reverse(at) {
+  const d = await getJSON(`https://photon.komoot.io/reverse?lat=${at.lat.toFixed(6)}&lon=${at.lng.toFixed(6)}&lang=en&limit=1`);
+  const f = (d && d.features || [])[0];
+  if (!f) return { name: 'Dropped pin', address: '', lat: at.lat, lng: at.lng };
+  const pr = f.properties || {};
+  const street = [pr.housenumber, pr.street].filter(Boolean).join(' ');
+  const name = pr.name && pr.name !== pr.street ? pr.name : street || pr.district || pr.city || 'Dropped pin';
+  const address = [street !== name ? street : null, pr.district || pr.locality, pr.city, pr.state, pr.postcode].filter(Boolean).join(', ');
+  return { name, address, lat: at.lat, lng: at.lng };
+}
+
 const latLng = (v) => {
   const m = /^(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)$/.exec(String(v || ''));
   return m ? { lat: Number(m[1]), lng: Number(m[2]) } : null;
@@ -294,11 +385,46 @@ const routesRaw = {
     const q = clean(url.searchParams.get('q'), 120);
     if (q.length < 2) return json({ places: [], source: 'none' });
     const near = latLng(url.searchParams.get('near'));
+    const opts = searchOpts(url.searchParams);
     const google = env.GOOGLE_MAPS_KEY && url.searchParams.get('kind') !== 'city';
     if (google && !(await mapsPaused(env))) {
-      try { return await cached(req, ctx, 7 * 86400, async () => json({ places: await placeSearch(env, q, near), source: 'google' }), { key: url.toString() }); } catch (e) { return bad(e, 'Google Places'); }
+      // "Open now" changes through the day, so filtered answers are kept for 15 minutes only.
+      const ttl = opts.open ? 900 : opts.area ? 86400 : 7 * 86400;
+      try { return await cached(req, ctx, ttl, async () => json({ places: await placeSearch(env, q, near, opts), source: 'google' }), { key: url.toString() }); } catch (e) { return bad(e, 'Google Places'); }
     }
     try { return await cached(req, ctx, 30 * 86400, async () => json({ places: await geocode(q), source: 'open-meteo' }), { key: `${url.origin}${url.pathname}?city=${encodeURIComponent(q)}` }); } catch (e) { return bad(e, 'Open-Meteo'); }
+  },
+  // Places along a route (the encoded route is too long for a link, so it is posted).
+  'POST /api/v1/travel/places/along': async (req, env) => {
+    if (!env.GOOGLE_MAPS_KEY) return noKey();
+    const paused = await mapsPaused(env);
+    if (paused) return paused;
+    let b = {};
+    try { b = await req.json(); } catch { b = {}; }
+    const q = clean(b.q, 120);
+    const poly = String(b.polyline || '');
+    if (q.length < 2 || !poly || poly.length > 20000 || !/^[\x3f-\x7e]+$/.test(poly)) return error(400, 'bad_request', 'Give q and the route');
+    try { return json({ places: await placeSearch(env, q, null, { along: poly, open: !!b.open, minRating: num(b.minRating) || 0 }), source: 'google' }); } catch (e) { return bad(e, 'Google Places'); }
+  },
+  // A dropped pin's address (Photon, from OpenStreetMap: free, no key).
+  'GET /api/v1/travel/reverse': async (req, env, ctx, p, url) => {
+    const at = latLng(url.searchParams.get('at'));
+    if (!at) return error(400, 'bad_request', 'Give at=lat,lng');
+    const key = `${url.origin}${url.pathname}?at=${at.lat.toFixed(5)},${at.lng.toFixed(5)}`;
+    try { return await cached(req, ctx, 30 * 86400, async () => json({ place: await reverse(at) }), { key }); } catch (e) { return bad(e, 'Photon'); }
+  },
+  // Air quality now at a place (Open-Meteo, free, no key).
+  'GET /api/v1/travel/air': async (req, env, ctx, p, url) => {
+    const at = latLng(url.searchParams.get('at'));
+    if (!at) return error(400, 'bad_request', 'Give at=lat,lng');
+    const key = `${url.origin}${url.pathname}?at=${at.lat.toFixed(2)},${at.lng.toFixed(2)}`;
+    try {
+      return await cached(req, ctx, 1800, async () => {
+        const d = await getJSON(`https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${at.lat.toFixed(3)}&longitude=${at.lng.toFixed(3)}&current=european_aqi,us_aqi,pm2_5,uv_index`);
+        const c = d.current || {};
+        return json({ aqi: c.us_aqi ?? null, euAqi: c.european_aqi ?? null, pm25: c.pm2_5 ?? null, uv: c.uv_index ?? null, label: aqiLabel(c.us_aqi) });
+      }, { key });
+    } catch (e) { return bad(e, 'Open-Meteo'); }
   },
   'GET /api/v1/travel/place': async (req, env, ctx, p, url) => {
     if (!env.GOOGLE_MAPS_KEY) return noKey();
@@ -347,6 +473,23 @@ const routesRaw = {
       return error(502, 'upstream', 'Google tiles refused the session (is the Map Tiles API on for this key?)');
     }, { key: new URL(req.url).toString() });
   },
+  // Live traffic, drawn over the map (Map Tiles API, transparent overlay tiles; 5 minutes).
+  'GET /api/v1/travel/tiles/traffic/:z/:x/:y': async (req, env, ctx, { z, x, y }) => {
+    if (!env.GOOGLE_MAPS_KEY) return noKey();
+    const paused = await mapsPaused(env);
+    if (paused) return paused;
+    if (![z, x, y].every((v) => /^\d{1,8}$/.test(v)) || Number(z) > 22) return error(400, 'bad_request', 'Bad tile');
+    const bucket = Math.floor(Date.now() / 300000);
+    return cached(req, ctx, 300, async () => {
+      for (const fresh of [false, true]) {
+        const session = await tileSession(env, req, ctx, fresh, 'traffic');
+        const res = await tfetch(`https://tile.googleapis.com/v1/2dtiles/${z}/${x}/${y}?session=${encodeURIComponent(session)}&key=${encodeURIComponent(env.GOOGLE_MAPS_KEY)}`, { headers: { 'user-agent': UA } });
+        if (res.ok) return new Response(res.body, { headers: { 'content-type': res.headers.get('content-type') || 'image/png', 'cache-control': 'private, max-age=300', 'x-content-type-options': 'nosniff' } });
+        if (res.status !== 400 && res.status !== 401) return error(502, 'upstream', `Google tiles said ${res.status}`);
+      }
+      return error(502, 'upstream', 'Google tiles refused the session (is the Map Tiles API on for this key?)');
+    }, { key: `${new URL(req.url).origin}${new URL(req.url).pathname}?t=${bucket}` });
+  },
   'GET /api/v1/travel/weather': async (req, env, ctx, p, url) => {
     const at = latLng(url.searchParams.get('at'));
     const start = url.searchParams.get('start');
@@ -363,7 +506,38 @@ const routesRaw = {
     if (!from || !to) return error(400, 'bad_request', 'Give from=lat,lng and to=lat,lng');
     const at = url.searchParams.get('at');
     const mode = clean(url.searchParams.get('mode'), 10) || 'transit';
-    try { return await cached(req, ctx, 600, async () => json({ routes: await routes(env, { from, to, mode, at: at && !Number.isNaN(Date.parse(at)) ? at : null, arrive: url.searchParams.get('arrive') === '1' }) }), { key: url.toString() }); } catch (e) { return bad(e, 'Google Routes'); }
+    const via = String(url.searchParams.get('via') || '').split(';').map(latLng).filter(Boolean).slice(0, 8);
+    const list = (k, ok) => String(url.searchParams.get(k) || '').split(',').filter((x) => ok.includes(x));
+    const opts = { from, to, mode, via, at: at && !Number.isNaN(Date.parse(at)) ? at : null, arrive: url.searchParams.get('arrive') === '1',
+      avoid: list('avoid', ['tolls', 'highways', 'ferries']), prefer: list('prefer', ['less_walking', 'fewer_transfers'])[0] || '', only: list('only', ['train', 'tram', 'bus']) };
+    try { return await cached(req, ctx, 600, async () => json({ routes: await routes(env, opts) }), { key: url.toString() }); } catch (e) { return bad(e, 'Google Routes'); }
+  },
+  // Drive to a train station, then the train: the nearest stations to the start (PTV), the drive
+  // there and the public transport from it, leaving the station 5 minutes after parking.
+  'GET /api/v1/travel/parkride': async (req, env, ctx, p, url) => {
+    if (!env.GOOGLE_MAPS_KEY) return noKey();
+    if (!env.PTV_DEVID || !env.PTV_KEY) return error(503, 'no_ptv_key', 'PTV isn\'t set up yet (PTV_DEVID and PTV_KEY secrets)');
+    const paused = await mapsPaused(env);
+    if (paused) return paused;
+    const from = latLng(url.searchParams.get('from'));
+    const to = latLng(url.searchParams.get('to'));
+    if (!from || !to) return error(400, 'bad_request', 'Give from=lat,lng and to=lat,lng');
+    try {
+      return await cached(req, ctx, 600, async () => {
+        const stations = (await ptvNear(env, from, { types: [0, 3], within: 12000, max: 4 })).slice(0, 2);
+        const out = [];
+        for (const st of stations) {
+          const drive = (await routes(env, { from, to: st, mode: 'drive' }))[0];
+          if (!drive) continue;
+          const leave = new Date(Date.now() + (drive.minutes + 5) * 60000).toISOString();
+          const ride = (await routes(env, { from: st, to, mode: 'transit', at: leave }))[0];
+          if (!ride || !ride.steps.some((s) => s.mode === 'transit')) continue;
+          const total = Math.round((Date.parse(ride.arrives || leave) - Date.now()) / 60000) || drive.minutes + 5 + ride.minutes;
+          out.push({ station: st, drive, ride, minutes: total });
+        }
+        return json({ options: out.sort((a, b) => a.minutes - b.minutes) });
+      }, { key: url.toString() });
+    } catch (e) { return bad(e, 'Google Routes'); }
   },
   // pts=lat,lng;lat,lng;... -> PNG (the page's CSP only loads pictures from Satchel).
   'GET /api/v1/travel/map': async (req, env, ctx, p, url) => {
@@ -384,6 +558,13 @@ const routesRaw = {
     const q = clean(url.searchParams.get('q'), 80);
     if (q.length < 3) return json({ stops: [] });
     try { return await cached(req, ctx, 7 * 86400, async () => json({ stops: await ptvStops(env, q) }), { key: url.toString() }); } catch (e) { return bad(e, 'PTV'); }
+  },
+  'GET /api/v1/travel/ptv/near': async (req, env, ctx, p, url) => {
+    if (!env.PTV_DEVID || !env.PTV_KEY) return error(503, 'no_ptv_key', 'PTV isn\'t set up yet (PTV_DEVID and PTV_KEY secrets)');
+    const at = latLng(url.searchParams.get('at'));
+    if (!at) return error(400, 'bad_request', 'Give at=lat,lng');
+    const key = `${url.origin}${url.pathname}?at=${at.lat.toFixed(4)},${at.lng.toFixed(4)}`;
+    try { return await cached(req, ctx, 7 * 86400, async () => json({ stops: await ptvNear(env, at) }), { key }); } catch (e) { return bad(e, 'PTV'); }
   },
   'GET /api/v1/travel/ptv/departures': async (req, env, ctx, p, url) => {
     if (!env.PTV_DEVID || !env.PTV_KEY) return error(503, 'no_ptv_key', 'PTV isn\'t set up yet (PTV_DEVID and PTV_KEY secrets)');

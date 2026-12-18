@@ -210,6 +210,15 @@ export const MIGRATIONS = [
       person TEXT NOT NULL, code TEXT NOT NULL, status TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', updated_at INTEGER NOT NULL,
       PRIMARY KEY (person, code))`,
   ],
+  // 5: Maps live location links (/share/live/#token): one row per link, holding only the
+  // latest position. kind: 'eta' (on the way to dest) or 'here' (where I am, for a while).
+  [
+    `CREATE TABLE IF NOT EXISTS live_shares (
+      token TEXT PRIMARY KEY, owner TEXT NOT NULL, kind TEXT NOT NULL DEFAULT 'here', name TEXT NOT NULL DEFAULT '', mode TEXT NOT NULL DEFAULT '',
+      dest TEXT, lat REAL, lng REAL, accuracy REAL, heading REAL, eta TEXT,
+      created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, ended INTEGER NOT NULL DEFAULT 0)`,
+    `CREATE INDEX IF NOT EXISTS live_shares_owner ON live_shares(owner, expires_at)`,
+  ],
 ];
 
 let ready = null;
