@@ -83,6 +83,17 @@ const ICONS = {
   route: '<circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="6" r="2.5"/><path d="M8.5 18H16a3 3 0 0 0 0-6H8a3 3 0 0 1 0-6h7.5"/>',
   scan: '<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><path d="M8 8v8M11 8v8M14 8v8M17 8v8"/>',
   eye: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>',
+  city: '<path d="M3.5 21V9.5l5-3v14.5M8.5 21V4.5h7V21M15.5 21V10h5v11M2.5 21h19"/><path d="M11 8h2M11 11.5h2M11 15h2M18 13.5h0M18 16.5h0"/>',
+  beach: '<path d="M12 21c-2-5-1.5-9.5 1-13"/><path d="M4 9.5C6.5 5 13 3.5 18 6.5L4 9.5zM13 8l-2.5-4.5M13 8l6.5 1.5"/><path d="M2.5 21c2 0 2-1.2 4-1.2s2 1.2 4 1.2 2-1.2 4-1.2 2 1.2 4 1.2 2-1.2 3-1.2"/>',
+  mountain: '<path d="m2.5 20 7-12 4 6.5 2.5-3.5 5.5 9z"/><path d="m7.5 11.5 2 1.5 2-1.5"/>',
+  tent: '<path d="M12 4 3 20h18z"/><path d="m12 4 2.5-2M12 4 9.5 2M12 20v-6l-3.5 6M12 14l3.5 6"/>',
+  snow: '<path d="M12 2.5v19M3.8 7.2l16.4 9.6M3.8 16.8l16.4-9.6"/><path d="m9.5 4 2.5 2 2.5-2M9.5 20l2.5-2 2.5 2"/>',
+  briefcase: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8.5 7V5.5A1.5 1.5 0 0 1 10 4h4a1.5 1.5 0 0 1 1.5 1.5V7M3 12.5h18"/>',
+  glass: '<path d="M7 3h10l-.5 5a4.5 4.5 0 0 1-9 0zM12 12.5V20M8.5 20.5h7"/>',
+  kids: '<circle cx="8" cy="6" r="2.5"/><circle cx="16.5" cy="9" r="2"/><path d="M4 20v-3.5A4 4 0 0 1 12 16.5V20M13 20v-2.5a3.5 3.5 0 0 1 7 0V20"/>',
+  dumbbell: '<path d="M6 7v10M3.5 9.5v5M18 7v10M20.5 9.5v5M6 12h12"/>',
+  users2: '<circle cx="9" cy="8" r="3.2"/><path d="M3 20a6 6 0 0 1 12 0M16 4.8a3.2 3.2 0 0 1 0 6.4M18 14a6 6 0 0 1 3 6"/>',
+  moon: '<path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6 6 6M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/>',
 };
 export function icon(name, cls) {
@@ -141,9 +152,9 @@ export function fail(err) { toast(err && err.message ? err.message : 'Something 
 
 // A <dialog> with content and buttons. buttons: [{ label, value, primary, danger }]
 // -> Promise of the clicked value (null when closed).
-export function dialog(title, content, buttons = [{ label: 'OK', value: true, primary: true }], { wide, onOpen } = {}) {
+export function dialog(title, content, buttons = [{ label: 'OK', value: true, primary: true }], { wide, onOpen, cls } = {}) {
   return new Promise((resolve) => {
-    const d = h('dialog', { class: `ch-dialog${wide ? ' wide' : ''}` });
+    const d = h('dialog', { class: `ch-dialog${wide ? ' wide' : ''}${cls ? ` ${cls}` : ''}` });
     const form = h('form', { method: 'dialog' });
     const btns = buttons.map((b) => h('button', { type: b.primary ? 'submit' : 'button', class: `btn${b.primary ? ' primary' : ''}${b.danger ? ' danger' : ''}`, onclick: (e) => { if (!b.primary) { e.preventDefault(); done(b.value); } } }, b.label));
     let result = null;

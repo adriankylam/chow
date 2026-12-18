@@ -108,31 +108,56 @@ async function weatherFor(place, start, end) {
 function activityBoxes(selected) {
   const set = new Set(selected);
   // Tap to pick: picked ones fill in (no tick boxes), in a tidy wrap of equal-height pills.
-  const el = h('div', { class: 'ch-toggles', role: 'group' }, ACTIVITIES.map(([k, l]) => h('label', { class: 'ch-toggle' }, h('input', { type: 'checkbox', checked: set.has(k), onchange: (e) => { if (e.target.checked) set.add(k); else set.delete(k); } }), h('span', null, l))));
+  const el = h('div', { class: 'ch-toggles', role: 'group' }, ACTIVITIES.map(([k, l, ic]) => h('label', { class: 'ch-toggle' }, h('input', { type: 'checkbox', checked: set.has(k), onchange: (e) => { if (e.target.checked) set.add(k); else set.delete(k); } }), icon(ic || 'check'), h('span', null, l))));
   el.value = () => [...set];
   return el;
 }
 
 async function newTrip() {
   let place = null;
-  const where = h('button', { type: 'button', class: 'btn', onclick: async () => { const p = await findPlace('Where to?', { kind: 'city' }); if (p) { place = p; where.textContent = `${flag(p.country)} ${p.name}${p.region ? `, ${p.region}` : ''}`; if (!name.value) name.value = p.name; overseas.checked = !!p.country && p.country !== 'AU'; } } }, icon('pin'), 'Choose a destination');
+  // Destination: a big card you tap, showing the flag and place once chosen.
+  const whereName = h('span', { class: 'ch-nt-where-name' }, 'Where are you going?');
+  const whereSub = h('span', { class: 'ch-nt-where-sub' }, 'Pick a city or town');
+  const whereFlag = h('span', { class: 'ch-nt-where-icon' }, icon('pin'));
+  const where = h('button', { type: 'button', class: 'ch-nt-where', onclick: async () => {
+    const p = await findPlace('Where to?', { kind: 'city' });
+    if (!p) return;
+    place = p;
+    whereFlag.replaceChildren(flag(p.country) || icon('pin'));
+    whereName.textContent = p.name;
+    whereSub.textContent = [p.region, p.countryName || p.country].filter(Boolean).join(', ') || 'Change';
+    where.classList.add('set');
+    if (!name.value) name.value = p.name;
+    overseas.checked = !!p.country && p.country !== 'AU';
+  } }, whereFlag, h('span', { class: 'ch-nt-where-text' }, whereName, whereSub), icon('right', 'ch-nt-chev'));
   const name = h('input', { class: 'ch-input', placeholder: 'Tokyo in April' });
   const start = h('input', { class: 'ch-input', type: 'date', value: addDays(today(), 14) });
   const end = h('input', { class: 'ch-input', type: 'date', value: addDays(today(), 21) });
+  const nights = h('span', { class: 'ch-nt-nights' });
+  const drawNights = () => {
+    const n = start.value && end.value ? nightsBetween(start.value, end.value) : null;
+    nights.replaceChildren(icon('moon'), n == null ? 'Dates' : n <= 0 ? 'Day trip' : `${n} night${n === 1 ? '' : 's'}`);
+    nights.classList.toggle('bad', n != null && n < 0);
+  };
+  start.addEventListener('change', () => { if (end.value && end.value < start.value) end.value = start.value; drawNights(); });
+  end.addEventListener('change', drawNights);
+  drawNights();
   const people = h('input', { class: 'ch-input', value: state.me.user.name || '', placeholder: 'Names, with commas' });
   const acts = activityBoxes(['city', 'flight']);
-  const overseas = h('input', { type: 'checkbox' });
+  const overseas = h('input', { type: 'checkbox', role: 'switch' });
   const tpls = await allTemplates();
   const tpl = h('select', { class: 'ch-select' }, h('option', { value: '' }, 'An empty list'), tpls.map((t) => h('option', { value: t.id, selected: t.id === 'starter' }, t.name)));
-  const ok = await dialog('New trip', h('div', null,
-    h('div', { class: 'field' }, 'Destination', where),
-    h('label', { class: 'field' }, 'Trip name', name),
-    h('div', { class: 'ch-grid2' }, h('label', { class: 'field' }, 'From', start), h('label', { class: 'field' }, 'To', end)),
-    h('label', { class: 'field' }, 'Who\'s going', people),
-    h('label', { class: 'ch-inline' }, overseas, 'Going overseas'),
-    h('div', { class: 'field' }, 'What you\'ll do', acts),
-    h('label', { class: 'field' }, 'Packing list from', tpl, h('span', { class: 'muted small' }, 'The weather forecast (or last year\'s weather for later trips) adds rain and cold-weather things.'))),
-  [{ label: 'Cancel', value: null }, { label: 'Make the trip', primary: true, value: true }], { wide: true });
+  const section = (ic, title, ...kids) => h('section', { class: 'ch-nt-sec' }, h('h3', null, icon(ic), title), ...kids);
+  const ok = await dialog('Plan a trip', h('div', { class: 'ch-nt' },
+    where,
+    section('calendar', 'When', h('div', { class: 'ch-nt-dates' }, h('label', { class: 'field' }, 'Leave', start), h('label', { class: 'field' }, 'Come home', end)), nights),
+    section('users2', 'Who and what',
+      h('label', { class: 'field' }, 'Trip name', name),
+      h('label', { class: 'field' }, 'Who\'s going', people),
+      h('label', { class: 'ch-nt-switch' }, h('span', null, h('b', null, 'Going overseas'), h('span', { class: 'muted small' }, 'Adds passport, insurance, adapters and cash')), overseas)),
+    section('sun', 'What you\'ll do', acts),
+    section('bag', 'Packing list', h('label', { class: 'field' }, 'Start from', tpl), h('p', { class: 'muted small' }, 'Satchel adds things for the weather forecast (or last year\'s weather for later trips), the nights and what you\'ll do.'))),
+  [{ label: 'Cancel', value: null }, { label: 'Make the trip', primary: true, value: true }], { wide: true, cls: 'ch-nt-dialog' });
   if (!ok) return null;
   const travellers = people.value.split(',').map((s) => s.trim()).filter(Boolean);
   const weather = await weatherFor(place, start.value, end.value);

@@ -578,3 +578,39 @@ html[data-shell="ios"] .ch-dialog[open] { inset: calc(env(safe-area-inset-top) +
 .ch-toggle:has(input:checked) { background: var(--mini-accent); border-color: var(--mini-accent); color: #fff; }
 .ch-toggle:has(input:checked) span::before { content: "✓ "; }
 .ch-toggle:has(input:focus-visible) { outline: 2px solid var(--mini-accent); outline-offset: 2px; }
+/* Activity pills get their icon */
+.ch-toggle { gap: 6px; padding: 0 13px 0 10px; }
+.ch-toggle svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; opacity: .8; }
+.ch-toggle:has(input:checked) svg { opacity: 1; }
+.ch-toggle:has(input:checked) span::before { content: none; }
+
+/* "Plan a trip" pop-up */
+.ch-nt-dialog { padding: 0; }
+.ch-nt-dialog > form > h2 { margin: 0; padding: 18px 20px 4px; font-size: 20px; }
+.ch-nt-dialog .ch-dialog-actions { margin: 0; padding: 12px 20px 16px; bottom: 0; border-top: 1px solid var(--mini-line); }
+.ch-nt { display: grid; gap: 14px; padding: 10px 20px 18px; }
+.ch-nt-where { display: flex; align-items: center; gap: 14px; width: 100%; padding: 16px; border-radius: 16px; border: 1.5px dashed var(--mini-line); background: var(--mini-surface-2); color: var(--mini-text); font: inherit; text-align: left; cursor: pointer; }
+.ch-nt-where:hover { border-color: var(--mini-accent); }
+.ch-nt-where.set { border-style: solid; background: linear-gradient(135deg, color-mix(in srgb, var(--mini-accent) 14%, var(--mini-surface)), var(--mini-surface)); }
+.ch-nt-where-icon { width: 46px; height: 46px; border-radius: 12px; display: grid; place-items: center; flex: none; background: var(--mini-surface); border: 1px solid var(--mini-line); font-size: 26px; }
+.ch-nt-where-icon svg, .ch-nt-chev { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.ch-nt-chev { margin-left: auto; opacity: .5; flex: none; }
+.ch-nt-where-text { display: grid; gap: 2px; min-width: 0; }
+.ch-nt-where-name { font-size: 17px; font-weight: 650; }
+.ch-nt-where-sub { font-size: 13px; color: var(--mini-muted); }
+.ch-nt-sec { display: grid; gap: 10px; padding: 14px; border-radius: 14px; border: 1px solid var(--mini-line); background: var(--mini-surface); }
+.ch-nt-sec > h3 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 12px; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; color: var(--mini-muted); }
+.ch-nt-sec > h3 svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.ch-nt-sec .field { margin: 0; }
+.ch-nt-dates { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.ch-nt-nights { justify-self: start; display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: var(--mini-surface-2); font-size: 13px; font-weight: 600; }
+.ch-nt-nights.bad { color: #c92a2a; }
+.ch-nt-nights svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; }
+.ch-nt-switch { display: flex; align-items: center; justify-content: space-between; gap: 12px; cursor: pointer; }
+.ch-nt-switch > span { display: grid; gap: 2px; }
+.ch-nt-switch input { appearance: none; -webkit-appearance: none; width: 46px; height: 28px; border-radius: 999px; background: var(--mini-line); position: relative; flex: none; cursor: pointer; transition: background .15s; }
+.ch-nt-switch input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / .3); transition: transform .15s; }
+.ch-nt-switch input:checked { background: var(--mini-accent); }
+.ch-nt-switch input:checked::after { transform: translateX(18px); }
+.ch-nt .ch-toggles { margin: 0; }
+@media (max-width: 480px) { .ch-nt { padding: 8px 14px 14px; } .ch-nt-dialog > form > h2 { padding: 16px 14px 2px; } .ch-nt-dialog .ch-dialog-actions { padding: 10px 14px 14px; } }
