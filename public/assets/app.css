@@ -797,18 +797,12 @@ html[data-shell="ios"] .ch-dialog[open] { inset: calc(env(safe-area-inset-top) +
 }
 
 /* Flights: stat tiles, route map, top lists, flight rows, airport picker */
-.ch-fl-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 4px 0 12px; }
+.ch-fl-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 4px 0 12px; }
 .ch-fl-tile { display: grid; align-content: start; gap: 1px; padding: 12px 14px; background: var(--mini-surface); border: 1px solid var(--mini-line); border-radius: 12px; }
 .ch-fl-tile b { font-size: 22px; color: var(--sec-trips); font-variant-numeric: tabular-nums; }
 .ch-fl-mapcard { position: relative; padding: 0; overflow: hidden; }
 .ch-fl-map { height: 400px; background: #eef0ea; }
-.ch-fl-maptools { position: absolute; top: 10px; left: 10px; z-index: 2; }
-.ch-fl-tops { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
-.ch-fl-top { margin: 0; }
-.ch-fl-top h3 { margin: 0 0 6px; font-size: 14px; }
-.ch-fl-top ol { margin: 0; padding-left: 20px; font-size: 14px; }
-.ch-fl-top li span:first-child { margin-right: 6px; }
-.ch-fl-top p { margin: 4px 0; }
+.ch-fl-maptools { position: absolute; top: 10px; left: 10px; z-index: 2; display: flex; gap: 6px; }
 .ch-fl-list { display: grid; gap: 6px; }
 .ch-fl-row { display: grid; grid-template-columns: 76px minmax(0, 1.2fr) minmax(0, 1fr) auto; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 10px 14px; background: var(--mini-surface); border: 1px solid var(--mini-line); border-radius: 12px; font: inherit; color: inherit; cursor: pointer; }
 .ch-fl-row:hover { border-color: var(--sec-trips); }
@@ -822,6 +816,75 @@ html[data-shell="ios"] .ch-dialog[open] { inset: calc(env(safe-area-inset-top) +
 .ch-fl-match:hover, .ch-fl-match:focus { background: var(--mini-surface-2); }
 .ch-fl-form .ch-input { width: 100%; }
 .ch-err { color: #b91c1c; }
+.ch-fl-tabs a { display: inline-flex; align-items: center; gap: 6px; }
+.ch-fl-tabs a svg { width: 16px; height: 16px; }
+.ch-seg { display: inline-flex; padding: 2px; border-radius: 10px; background: var(--mini-surface-2); border: 1px solid var(--mini-line); }
+.ch-seg button { padding: 5px 12px; border: 0; border-radius: 8px; background: none; color: var(--mini-muted); font: inherit; font-size: 13px; cursor: pointer; }
+.ch-seg button.on { background: var(--mini-surface); color: var(--mini-text); font-weight: 600; box-shadow: 0 1px 3px rgb(0 0 0 / 12%); }
+.ch-fl-filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 12px; }
+.ch-fl-search { flex: 1 1 180px; min-width: 0; }
+.ch-fl-badges { display: flex; gap: 4px; justify-content: flex-end; }
+.ch-nowrap { flex-wrap: nowrap; }
+.ch-link { padding: 0; border: 0; background: none; color: var(--mini-accent); font: inherit; text-align: left; cursor: pointer; }
+.ch-fl-details { display: grid; gap: 12px; }
+.ch-fl-dhead { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 12px; align-items: start; }
+.ch-fl-dright { text-align: right; }
+.ch-fl-dmid { display: grid; justify-items: center; gap: 2px; padding-top: 6px; }
+.ch-fl-dmid svg { width: 22px; height: 22px; color: var(--sec-trips); transform: rotate(90deg); }
+.ch-fl-big { font-size: 30px; letter-spacing: .02em; }
+.ch-fl-kv { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px 16px; }
+.ch-fl-kv > div { display: grid; gap: 1px; min-width: 0; }
+.ch-fl-tt { width: 100%; border-collapse: collapse; font-size: 14px; }
+.ch-fl-tt th { text-align: left; font-weight: 600; color: var(--mini-muted); font-size: 12px; }
+.ch-fl-tt td, .ch-fl-tt th { padding: 4px 6px; border-bottom: 1px solid var(--mini-line); }
+.ch-fl-tt.edit td input { width: 100%; margin: 2px 0; }
+.ch-fl-pax { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
+.ch-fl-pax .ch-card { margin: 0; padding: 10px 12px; }
+.ch-fl-paxedit { display: grid; gap: 6px; margin-bottom: 6px; }
+.ch-fl-paxrow { display: grid; grid-template-columns: minmax(0, 1.4fr) repeat(2, minmax(0, 1fr)) 70px minmax(0, 1fr) auto auto; gap: 6px; align-items: center; }
+.ch-fl-paxrow input, .ch-fl-paxrow select { width: 100%; min-width: 0; }
+.ch-fl-aprow { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 8px; align-items: end; }
+.ch-fl-swap { margin-bottom: 14px; font-size: 18px; }
+.ch-fl-more { margin: 6px 0 10px; }
+.ch-fl-more summary { cursor: pointer; color: var(--mini-muted); font-size: 14px; }
+.ch-fl-photo img { width: 100%; max-height: 260px; object-fit: cover; border-radius: 10px; }
+.ch-fl-photo p { margin: 4px 0 0; }
+.ch-fl-weather { display: grid; gap: 8px; }
+.ch-fl-weather .ch-card { margin: 0; padding: 10px 12px; display: grid; gap: 2px; }
+.ch-fl-weather code { white-space: normal; word-break: break-word; color: var(--mini-muted); }
+.ch-fl-note { white-space: pre-wrap; margin: 0; }
+.ch-fl-charts { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; margin-top: 12px; }
+.ch-fl-chart { margin: 0; }
+.ch-fl-chart h3 { margin: 0 0 8px; font-size: 14px; }
+.ch-fl-bar { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) 64px; gap: 8px; align-items: center; width: 100%; padding: 3px 0; border: 0; background: none; font: inherit; font-size: 13px; color: inherit; text-align: left; }
+button.ch-fl-bar { cursor: pointer; }
+button.ch-fl-bar:hover .ch-fl-bar-k { color: var(--mini-accent); }
+.ch-fl-bar-k { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ch-fl-bar-track { height: 8px; border-radius: 4px; background: var(--mini-surface-2); overflow: hidden; }
+.ch-fl-bar-track span { display: block; height: 100%; border-radius: 4px; background: var(--sec-trips); }
+.ch-fl-bar-n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ch-fl-cols { display: flex; gap: 4px; align-items: stretch; height: 140px; }
+.ch-fl-col { flex: 1; display: grid; grid-template-rows: auto 1fr auto; justify-items: center; min-width: 0; }
+.ch-fl-col-bar { align-self: end; width: 70%; min-height: 1px; border-radius: 3px 3px 0 0; background: var(--sec-trips); }
+.ch-fl-col-n, .ch-fl-col-k { color: var(--mini-muted); font-variant-numeric: tabular-nums; overflow: hidden; }
+.ch-fl-clist { display: grid; gap: 2px; }
+.ch-fl-crow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 5px 6px; border: 0; border-radius: 8px; background: none; font: inherit; font-size: 14px; color: inherit; text-align: left; cursor: pointer; }
+.ch-fl-crow:hover { background: var(--hover); }
+.ch-fl-crow > span:first-child { flex: 1; }
+.ch-fl-cnote { flex-basis: 100%; }
+.ch-fl-cmap { height: 440px; }
+.ch-fl-settings { display: grid; gap: 12px; }
+.ch-fl-set { margin: 0; }
+.ch-fl-set h2 { margin: 0 0 4px; font-size: 17px; }
+.ch-fl-set h3 { margin: 10px 0 4px; font-size: 14px; }
+.ch-fl-shares { display: grid; gap: 8px; margin: 8px 0; }
+.ch-fl-share { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; align-items: center; padding: 10px 12px; border: 1px solid var(--mini-line); border-radius: 10px; }
+.ch-fl-share > div:first-child { min-width: 0; flex: 1 1 240px; }
+.ch-fl-url { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--mini-muted); }
+.ch-fl-checks { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+.ch-fl-fields { display: grid; gap: 4px; }
+.ch-fl-field { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--mini-line); }
+.ch-fl-daybox .field { margin: 0; }
 @media (max-width: 600px) {
   .ch-fl-row { grid-template-columns: 62px minmax(0, 1fr); }
   .ch-fl-meta { grid-column: 2; }
@@ -830,4 +893,9 @@ html[data-shell="ios"] .ch-dialog[open] { inset: calc(env(safe-area-inset-top) +
   .ch-fl-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .ch-fl-tile { padding: 10px 12px; }
   .ch-fl-tile b { font-size: 19px; }
+  .ch-fl-paxrow { grid-template-columns: 1fr 1fr; }
+  .ch-fl-paxrow input:first-child { grid-column: 1 / -1; }
+  .ch-fl-big { font-size: 24px; }
+  .ch-fl-cmap { height: 300px; }
+  .ch-fl-checks { grid-template-columns: 1fr; }
 }

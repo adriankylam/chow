@@ -11,7 +11,7 @@ export function indexAirports(data) {
     if (a.iata && !byCode.has(a.iata)) byCode.set(a.iata, a);
     if (a.icao && !byCode.has(a.icao)) byCode.set(a.icao, a);
   }
-  return { list, byCode };
+  return { list, byCode, continents: data.continents || {} };
 }
 
 let loaded = null;

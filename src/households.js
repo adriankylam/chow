@@ -53,6 +53,9 @@ export const householdRoutes = {
       if (p.sort !== undefined) prefs.sort = clean(p.sort, 20);
       if (p.wake !== undefined) prefs.wake = !!p.wake;
       if (p.planMode !== undefined) prefs.planMode = p.planMode === 'month' ? 'month' : 'week';
+      if (p.distance !== undefined) prefs.distance = ['km', 'mi', 'nm'].includes(p.distance) ? p.distance : 'km';
+      if (p.flightTimes !== undefined) prefs.flightTimes = ['airport', 'utc', 'device'].includes(p.flightTimes) ? p.flightTimes : 'airport';
+      if (p.clock !== undefined) prefs.clock = ['auto', '24', '12'].includes(p.clock) ? p.clock : 'auto';
       if (p.listMode !== undefined) prefs.listMode = p.listMode === 'recipe' ? 'recipe' : 'aisle';
     }
     const name = b.name !== undefined ? clean(b.name, 80) : ctx.user.name;

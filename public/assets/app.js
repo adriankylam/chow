@@ -24,7 +24,7 @@ const ROUTES = [
   [/^\/timeline$/, () => import('./books.js').then((m) => m.renderTimeline), () => ({})],
   [/^\/cards$/, () => import('./cards.js').then((m) => m.renderCards), () => ({})],
   [/^\/cards\/([^/]+)$/, () => import('./cards.js').then((m) => m.renderCard), (m) => ({ id: m[1] })],
-  [/^\/flights$/, () => import('./flights.js').then((m) => m.renderFlights), () => ({})],
+  [/^\/flights(?:\/(stats|countries|settings))?$/, () => import('./flights.js').then((m) => m.renderFlights), (m) => ({ tab: m[1] || '' })],
   [/^\/maps$/, () => import('./maps.js').then((m) => m.renderMaps), () => ({})],
   [/^\/trips$/, () => import('./trips.js').then((m) => m.renderTrips), () => ({})],
   [/^\/trips\/([^/]+)(?:\/(plan|packing|bookings|map|share|info))?$/, () => import('./trips.js').then((m) => m.renderTrip), (m) => ({ id: m[1], tab: m[2] || null })],

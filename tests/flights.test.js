@@ -2,9 +2,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { freshEnv, client } from './helpers.js';
-import { parseAirTrail, toAirTrail } from '../public/assets/airtrail.js';
+import { parseAirTrail, toAirTrail, detectPlatform, parseFlightFile, toCsv } from '../public/assets/flightimport.js';
+import { parseGpx, parseKml, parseTrackCsv, parseReadsb, pickLeg, detectTimes } from '../public/assets/flighttrack.js';
+import { zonedIso, flightStats, delayMinutes } from '../public/assets/flightcommon.js';
 import { indexAirports, searchAirports } from '../public/assets/airports.js';
-import { distanceKm } from '../src/flights.js';
+import { distanceKm, fieldValue, redact, sharedFlights, flightsIcs, cleanShare, trackKm, cleanTrack } from '../src/flights.js';
 
 const idx = indexAirports(JSON.parse(readFileSync(new URL('../public/assets/airports.v1.json', import.meta.url))));
 const lookup = (c) => idx.byCode.get(c) || null;
@@ -25,7 +27,7 @@ test('airports: codes, cities and names', () => {
 test('flights: add, edit, list, delete; distance and minutes are worked out', async () => {
   const env = freshEnv();
   const api = client(env);
-  const r = await api('POST', '/api/v1/flights', { household: 'home', day: '2026-03-02', from: MEL, to: SYD, departs: '2026-03-02T07:00:00+11:00', arrives: '2026-03-02T08:25:00+11:00', flightNo: 'qf 402', airline: 'Qantas', seatClass: 'business', seat: 'window', people: ['Adrian'] });
+  const r = await api('POST', '/api/v1/flights', { household: 'home', day: '2026-03-02', from: MEL, to: SYD, departs: '2026-03-02T07:00:00+11:00', arrives: '2026-03-02T08:25:00+11:00', flightNo: 'qf 402', airline: 'Qantas', passengers: [{ name: 'Adrian', seatClass: 'business', seat: 'window' }] });
   assert.equal(r.status, 201, JSON.stringify(r.data));
   const f = r.data.flight;
   assert.equal(f.flightNo, 'QF402');
@@ -33,8 +35,9 @@ test('flights: add, edit, list, delete; distance and minutes are worked out', as
   assert.ok(f.distanceKm > 690);
   assert.equal(f.from.iata, 'MEL');
   assert.equal(f.departs, '2026-03-01T20:00:00.000Z');
-  const up = (await api('PUT', `/api/v1/flights/${f.id}`, { seatNo: '2a', note: 'Lounge first' })).data.flight;
-  assert.equal(up.seatNo, '2A');
+  const up = (await api('PUT', `/api/v1/flights/${f.id}`, { passengers: [{ name: 'Adrian', seatClass: 'business', seat: 'window', seatNo: '2a' }], note: 'Lounge first' })).data.flight;
+  assert.equal(up.passengers[0].seatNo, '2A');
+  assert.deepEqual(up.people, ['Adrian']);
   assert.equal(up.minutes, 85);
   assert.equal(up.airline, 'Qantas');
   assert.equal((await api('POST', '/api/v1/flights', { household: 'home', day: '2026-03-02', from: MEL })).status, 400);
@@ -67,10 +70,10 @@ test('AirTrail import: v3 export with airport objects, passengers and airline ob
   assert.equal(f.airline, 'Qantas');
   assert.equal(f.airlineCode, 'QF');
   assert.equal(f.aircraft, 'Airbus A330-300');
-  assert.equal(f.seatNo, '30C');
-  assert.equal(f.seat, 'aisle');
-  assert.equal(f.reason, 'leisure');
-  assert.deepEqual(f.people, ['Adrian', 'Sam Lee']);
+  assert.equal(f.passengers[0].seatNo, '30C');
+  assert.equal(f.passengers[0].seat, 'aisle');
+  assert.equal(f.passengers[0].reason, 'leisure');
+  assert.deepEqual(f.passengers.map((p) => p.name), ['Adrian', 'Sam Lee']);
 });
 
 test('AirTrail import: old exports with codes, seats and a flight reason', () => {
@@ -85,8 +88,8 @@ test('AirTrail import: old exports with codes, seats and a flight reason', () =>
   const f = r.flights[0];
   assert.equal(f.from.city, 'Melbourne');
   assert.equal(f.to.iata, 'SYD');
-  assert.equal(f.reason, 'business');
-  assert.equal(f.seatNo, '5A');
+  assert.equal(f.passengers[0].reason, 'business');
+  assert.equal(f.passengers[0].seatNo, '5A');
   assert.equal(f.aircraft, 'B738');
 });
 
@@ -105,9 +108,9 @@ test('AirTrail import through the API skips flights already in the log', async (
   ] });
   const { flights } = parseAirTrail(file, lookup);
   let r = (await api('POST', '/api/v1/flights/import', { household: 'home', source: 'airtrail', flights })).data;
-  assert.deepEqual(r, { added: 2, skipped: 0, invalid: 0 });
+  assert.deepEqual({ ...r, ids: r.ids.length }, { added: 2, skipped: 0, invalid: 0, ids: 2 });
   r = (await api('POST', '/api/v1/flights/import', { household: 'home', source: 'airtrail', flights })).data;
-  assert.deepEqual(r, { added: 0, skipped: 2, invalid: 0 });
+  assert.deepEqual({ ...r, ids: r.ids.length }, { added: 0, skipped: 2, invalid: 0, ids: 0 });
   const list = (await api('GET', '/api/v1/flights?household=home')).data.flights;
   assert.equal(list.length, 2);
   assert.equal(list[0].source, 'airtrail');
@@ -116,7 +119,7 @@ test('AirTrail import through the API skips flights already in the log', async (
 });
 
 test('Export for AirTrail reads back the same flights', () => {
-  const flights = [{ day: '2026-03-02', precision: 'day', from: MEL, to: SYD, departs: '2026-03-01T20:00:00.000Z', arrives: '2026-03-01T21:25:00.000Z', minutes: 85, airline: 'Qantas', airlineCode: 'QF', flightNo: 'QF402', aircraft: 'Boeing 737-800', reg: 'VH-VZA', seatClass: 'business', seat: 'window', seatNo: '2A', reason: 'leisure', people: ['Adrian', 'Sam'], note: '' }];
+  const flights = [{ day: '2026-03-02', precision: 'day', from: MEL, to: SYD, departs: '2026-03-01T20:00:00.000Z', arrives: '2026-03-01T21:25:00.000Z', minutes: 85, airline: 'Qantas', airlineCode: 'QF', flightNo: 'QF402', aircraft: 'Boeing 737-800', reg: 'VH-VZA', passengers: [{ name: 'Adrian', seatClass: 'business', seat: 'window', seatNo: '2A', reason: 'leisure' }, { name: 'Sam' }], note: '' }];
   const out = toAirTrail(flights);
   assert.equal(out.users.length, 2);
   assert.ok(out.users.every((u) => /^[A-Za-z0-9._-]{3,20}$/.test(u.username) && u.displayName.length >= 3));
@@ -125,7 +128,8 @@ test('Export for AirTrail reads back the same flights', () => {
   assert.equal(out.flights[0].passengers.length, 2);
   const back = parseAirTrail(JSON.stringify(out), lookup).flights[0];
   assert.equal(back.flightNo, 'QF402');
-  assert.equal(back.seatNo, '2A');
+  assert.equal(back.passengers[0].seatNo, '2A');
+  assert.equal(back.passengers[1].name, 'Sam');
   assert.equal(back.minutes, 85);
   assert.equal(back.to.iata, 'SYD');
 });
