@@ -157,7 +157,11 @@ async function route() {
 }
 
 // A page frame: phone top bar (menu button + title), then the content.
+// In the iPhone app the native tab bar does the navigating, so Today, Trips, Maps and Cards have
+// no menu bar on top (Meals keeps it for recipes, the plan and the rest).
+const NO_BAR = /^#\/(today|trips|maps|cards|flights)(\/|$)/;
 export function page(title, ...content) {
+  if (document.documentElement.dataset.shell === 'ios' && NO_BAR.test(location.hash || '')) return content;
   return [
     h('div', { class: 'ch-topbar' }, h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Menu', onclick: () => document.body.classList.add('side-open') }, icon('menu')), h('span', { class: 'ch-topbar-title' }, title)),
     ...content,
