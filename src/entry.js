@@ -37,6 +37,47 @@ async function run(env, fn) {
 }
 
 // Meals for a household from today for `days` days, with recipe names and links.
+// Trips that are under way or start within `days` days (most 60), soonest first, with
+// packing progress and the first booking. A few small reads, all on indexed columns.
+export async function tripsAhead(env, { household, days = 14, now = Date.now() } = {}) {
+  const all = await households(env);
+  const hh = all.find((h) => h.id === household) || all[0];
+  const today = localDay(tz(hh), now);
+  const to = shift(today, Math.max(0, Math.min(60, Number(days) || 14)));
+  const rows = (await env.DB.prepare(`SELECT id, name, place, start_day, end_day FROM trips
+    WHERE household = ? AND start_day IS NOT NULL AND start_day <= ? AND COALESCE(end_day, start_day) >= ?
+    ORDER BY start_day LIMIT 5`).bind(hh.id, to, today).all()).results || [];
+  const dayMs = (d) => Date.parse(`${d}T00:00:00Z`);
+  const trips = [];
+  for (const t of rows) {
+    const [items, stops, bookings] = await Promise.all([
+      env.DB.prepare('SELECT COUNT(*) AS n, COALESCE(SUM(packed), 0) AS packed, COALESCE(SUM(buy), 0) AS buy FROM trip_items WHERE trip = ?').bind(t.id).first(),
+      env.DB.prepare(`SELECT kind, title, day, time FROM trip_stops WHERE trip = ? AND kind IN ('flight', 'train', 'transit', 'car', 'stay')
+        ORDER BY day IS NULL, day, time IS NULL, time, position LIMIT 1`).bind(t.id).first(),
+      env.DB.prepare(`SELECT COUNT(*) AS n FROM trip_stops WHERE trip = ? AND kind IN ('flight', 'train', 'transit', 'car', 'stay')`).bind(t.id).first(),
+    ]);
+    const place = parseJSON(t.place, {});
+    const end = t.end_day || t.start_day;
+    trips.push({
+      id: t.id, name: t.name, place: place.name || '', start: t.start_day, end,
+      days: Math.round((dayMs(t.start_day) - dayMs(today)) / 86400e3), nights: Math.max(0, Math.round((dayMs(end) - dayMs(t.start_day)) / 86400e3)),
+      items: Number(items && items.n) || 0, packed: Number(items && items.packed) || 0, buy: Number(items && items.buy) || 0,
+      bookings: Number(bookings && bookings.n) || 0,
+      firstStop: stops ? { kind: stops.kind, title: stops.title, day: stops.day, time: stops.time } : null,
+      url: `${ORIGIN}/#/trips/${t.id}`,
+    });
+  }
+  return { household: { id: hh.id, name: hh.name }, today, trips, url: `${ORIGIN}/#/trips` };
+}
+
+export async function everythingAhead(env, { household, tripDays = 14, mealDays = 0, now = Date.now() } = {}) {
+  const [t, m] = await Promise.all([
+    tripsAhead(env, { household, days: tripDays, now }),
+    mealDays > 0 ? mealsAhead(env, { household, days: mealDays, now }) : null,
+  ]);
+  return { household: t.household, today: t.today, trips: t.trips, tripsUrl: t.url, ...(m ? { meals: m.meals, mealsUrl: m.url } : {}) };
+}
+
 export async function mealsAhead(env, { household, days = 7, now = Date.now() } = {}) {
   const all = await households(env);
   const hh = all.find((h) => h.id === household) || all[0];
@@ -68,6 +109,10 @@ export class ChowHome extends WorkerEntrypoint {
   trips(opts = {}) { return run(this.env, () => tripsFeed(this.env, opts)); }
   // Google Maps and PTV calls this month vs Google's free monthly caps (Kennel's usage card).
   usage() { return run(this.env, () => usage(this.env)); }
+  // One call for everything Satchel adds to Kennel's weekly digest:
+  // { household, tripDays, mealDays } -> { today, trips: [{ id, name, place, start, end, days, nights, items, packed, buy, bookings, firstStop, url }], tripsUrl, meals?, mealsUrl? }
+  // (trips under way or starting within tripDays; meals only when mealDays > 0).
+  ahead(opts = {}) { return run(this.env, () => everythingAhead(this.env, opts)); }
   // For Kennel's health card.
   health() {
     return run(this.env, async () => {
