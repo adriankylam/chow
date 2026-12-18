@@ -42,6 +42,18 @@ const extraRoutes = {
     if (!r || !r.ok) return error(502, (r && r.code) || 'dogear', (r && r.error) || 'Dogear didn\'t answer');
     return json({ ok: true, task: r.task || null }, { status: 201 });
   },
+  // Maps "Send to iPhone": a Howl alert to Adrian's phone with the place link (his own Howl, so admin only).
+  'POST /api/v1/maps/send': async (req, env, ctx) => {
+    if (!env.HOWL) return error(503, 'not_set_up', 'The satchel Worker has no HOWL binding');
+    if (!ctx.user.admin) return error(403, 'not_allowed', 'Alerts go to Adrian\'s phone, so only he can send them');
+    const b = await body(req);
+    const name = clean(b.name, 160);
+    const link = String(b.link || '');
+    if (!name || !/^https:\/\//.test(link)) return error(400, 'bad_request', 'Send a name and a link');
+    const r = await env.HOWL.send({ app: 'Satchel', title: name, message: clean(b.address, 300) || 'From Satchel Maps', url: link.slice(0, 500), url_title: 'Open the map', priority: 0 });
+    if (!r || r.status !== 1) return error(502, 'howl', (r && r.errors && r.errors[0]) || 'Howl didn\'t take it');
+    return json({ ok: true });
+  },
   'POST /api/v1/setup/units': async (req, env, ctx) => {
     if (!ctx.user.admin) return error(403, 'not_allowed', 'Admin only');
     return json({ added: await seedUnits(env, BASE_UNITS) });

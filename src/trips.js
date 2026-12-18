@@ -7,6 +7,7 @@ import { newId, parseJSON } from './db.js';
 import { body, clean, text, num, int, need, pickHousehold, token, DAY_RE } from './util.js';
 import { ORIGIN, siteOrigin } from './origin.js';
 import { tripRole, roleIn, rank } from './roles.js';
+import { tripTasks } from './triptasks.js';
 import { addItems } from './lists.js';
 
 const KINDS = ['flight', 'train', 'transit', 'car', 'stay', 'activity', 'food', 'note'];
@@ -232,6 +233,7 @@ export const tripRoutes = {
     await env.DB.prepare('INSERT INTO trips (id, household, name, place, start_day, end_day, travellers, activities, notes, settings, rev, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)')
       .bind(id, household, c.name, c.place, c.start_day, c.end_day, c.travellers, c.activities, c.notes, c.settings, ctx.user.email, t, t).run();
     if (Array.isArray(b.items) && b.items.length) await insertItems(env, id, b.items);
+    if (ctx.waitUntil) ctx.waitUntil(tripTasks(env, ctx.user, id).catch(() => 0));
     return json({ trip: outTrip({ id, household, ...c, rev: 1, updated_at: t }) }, { status: 201 });
   },
   'GET /api/v1/trips/:id': async (req, env, ctx, { id }) => {
@@ -370,6 +372,7 @@ export const tripRoutes = {
     await env.DB.prepare('INSERT INTO trip_stops (id, trip, day, time, end_day, end_time, kind, title, place, dest, ref, notes, files, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
       .bind(sid, id, s.day, s.time, s.end_day, s.end_time, s.kind, s.title, s.place, s.dest, s.ref, s.notes, '[]', s.position, t, t).run();
     await bump(env, id);
+    if (s.kind === 'flight' && ctx.waitUntil) ctx.waitUntil(tripTasks(env, ctx.user, id).catch(() => 0));
     return json({ stop: outStop({ id: sid, trip: id, ...s }) }, { status: 201 });
   },
   'PUT /api/v1/trip-stops/:id': async (req, env, ctx, { id }) => {

@@ -13,6 +13,7 @@ import { loadUser, roleIn } from './roles.js';
 import { householdIds, body, pickHousehold } from './util.js';
 import { json, error } from './lib/http.js';
 import { insertStop } from './trips.js';
+import { tripTasks } from './triptasks.js';
 import { newId, parseJSON } from './db.js';
 
 const RANK = { viewer: 0, cook: 1, editor: 2, owner: 3 };
@@ -158,6 +159,7 @@ export async function takeEmail(env, { from, raw, results }) {
     const stop = await insertStop(env, trip.id, s);
     added.push({ trip: trip.id, name: trip.name, stop: stop.id });
   }
+  for (const t of new Set(added.filter((a) => !a.existing).map((a) => a.trip))) await tripTasks(env, user, t).catch(() => 0);
   let inbox = 0;
   if (left.length || !stops.length) {
     const household = households.includes(user.prefs && user.prefs.household) ? user.prefs.household : households[0];

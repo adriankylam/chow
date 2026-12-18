@@ -34,7 +34,9 @@
   "services": [
     { "binding": "COLLAR", "service": "collar", "entrypoint": "CollarApp", "props": { "app": "chow" } },
     { "binding": "GUARD", "service": "kennel", "entrypoint": "KennelGuard" },
-    { "binding": "DOGEAR", "service": "dogear", "entrypoint": "DogearTasks" }
+    { "binding": "DOGEAR", "service": "dogear", "entrypoint": "DogearTasks" },
+    // Maps "Send to iPhone" (a Howl alert to Adrian's phone).
+    { "binding": "HOWL", "service": "howl", "entrypoint": "HowlSend" }
   ],
   // Photo of a recipe -> text (Workers AI free daily allowance).
   "ai": { "binding": "AI" },
