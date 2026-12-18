@@ -92,7 +92,7 @@ async function shareDialog(r, shares) {
   const make = h('button', { type: 'button', class: 'btn primary', onclick: async () => {
     try { const s = await api('POST', `/api/v1/recipes/${r.id}/share`, { days: Number(days.value) }); shares.push({ token: s.token, expires_at: s.expires_at }); draw(shares); navigator.clipboard.writeText(s.url).then(() => toast('Link made and copied')).catch(() => null); } catch (e) { fail(e); }
   } }, icon('link'), 'Make a link');
-  await dialog('Share this recipe', h('div', null, h('p', { class: 'muted small' }, 'Anyone with a link can see this recipe (not the rest of Chow), without signing in.'), h('div', { class: 'ch-row' }, days, make), list), [{ label: 'Done', value: true, primary: true }], { wide: true });
+  await dialog('Share this recipe', h('div', null, h('p', { class: 'muted small' }, 'Anyone with a link can see this recipe (not the rest of Rover), without signing in.'), h('div', { class: 'ch-row' }, days, make), list), [{ label: 'Done', value: true, primary: true }], { wide: true });
 }
 
 export async function renderRecipe(main, { slug }) {

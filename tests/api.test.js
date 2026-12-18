@@ -66,7 +66,7 @@ test('roles: a cook can plan and shop but not edit recipes; strangers are refuse
   const r = (await api('POST', '/api/v1/recipes', PANCAKES)).data.recipe;
   const inv = await api('POST', '/api/v1/households/home/members', { email: 'sam@example.com', role: 'cook', name: 'Sam' });
   assert.equal(inv.status, 201);
-  assert.match(inv.data.message, /Chow/);
+  assert.match(inv.data.message, /Rover/);
   const sam = client(env, 'sam@example.com');
   assert.equal((await sam('PUT', `/api/v1/recipes/${r.id}`, { ...r, name: 'x' })).status, 403);
   const p = await sam('POST', '/api/v1/plans', { day: '2026-12-14', type: 'dinner', recipe: r.id });

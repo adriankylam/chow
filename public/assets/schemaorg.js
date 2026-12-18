@@ -1,4 +1,4 @@
-// schema.org Recipe -> a Chow recipe draft. Used by URL import (src/scrape.js), the
+// schema.org Recipe -> a Rover recipe draft. Used by URL import (src/scrape.js), the
 // Nextcloud Cookbook import and "paste JSON". No DOM code (shared with the Worker).
 import { minutes, readYield } from './ingredients.js';
 

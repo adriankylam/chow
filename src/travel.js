@@ -11,7 +11,7 @@ import { json, error, cached } from './lib/http.js';
 import { clean, num } from './util.js';
 import { guardPaused } from './lib/guard.js';
 
-const UA = 'Chow trip planner (+https://chow.adrianlam.com)';
+const UA = 'Rover trip planner (+https://rover.adrianlam.com)';
 
 async function getJSON(url, init = {}) {
   const res = await fetch(url, { ...init, headers: { accept: 'application/json', 'user-agent': UA, ...(init.headers || {}) } });
@@ -158,7 +158,7 @@ export function outRoute(r, travelMode) {
   return { minutes: Math.round(secs(r.duration) / 60), meters: r.distanceMeters || 0, steps, leaves: firstTransit ? firstTransit.fromAt : null, arrives: lastTransit ? lastTransit.toAt : null, tz: firstTransit ? firstTransit.tz : null };
 }
 
-// A static map with numbered pins (and a line through them), as an image from Chow.
+// A static map with numbered pins (and a line through them), as an image from Rover.
 export function staticMapUrl(env, points, { w = 640, h = 360 } = {}) {
   const pts = points.filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lng)).slice(0, 30);
   if (!pts.length) return null;
@@ -235,7 +235,7 @@ export const travelRoutes = {
     const mode = clean(url.searchParams.get('mode'), 10) || 'transit';
     try { return await cached(req, ctx, 600, async () => json({ routes: await routes(env, { from, to, mode, at: at && !Number.isNaN(Date.parse(at)) ? at : null, arrive: url.searchParams.get('arrive') === '1' }) }), { key: url.toString() }); } catch (e) { return bad(e, 'Google Routes'); }
   },
-  // pts=lat,lng;lat,lng;... -> PNG (the page's CSP only loads pictures from Chow).
+  // pts=lat,lng;lat,lng;... -> PNG (the page's CSP only loads pictures from Rover).
   'GET /api/v1/travel/map': async (req, env, ctx, p, url) => {
     if (!env.GOOGLE_MAPS_KEY) return noKey();
     const paused = await mapsPaused(env);

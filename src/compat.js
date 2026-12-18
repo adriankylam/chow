@@ -2,7 +2,7 @@
 // library use), so Home Assistant keeps working after the move: meal plan calendar, shopping
 // lists as to-do lists, recipe lookups, statistics. Paths match Mealie's (/api/app/about,
 // /api/households/..., /api/recipes/...). Sign-in is "Authorization: Bearer chk_..." (an API
-// token made in Chow's Settings), so these paths need an Access Bypass.
+// token made in Rover's Settings), so these paths need an Access Bypass.
 
 import { router, json, error } from './lib/http.js';
 import { parseJSON } from './db.js';
@@ -113,9 +113,9 @@ const routes = router({
   'GET /api/app/about': () => json({ production: true, version: MEALIE_VERSION, demoStatus: false, allowSignup: false, defaultGroupSlug: 'chow', defaultHouseholdSlug: 'home', enableOidc: false, oidcRedirect: false, oidcProviderName: '', enableOpenai: false, enableOpenaiImageServices: false }),
   'GET /api/app/about/startup-info': () => json({ isFirstLogin: false, isDemo: false }),
   'GET /api/app/about/theme': () => json({ lightPrimary: '#3b6fd8', lightAccent: '#3b6fd8', lightSecondary: '#5b6b84', lightSuccess: '#1a7f37', lightInfo: '#3b6fd8', lightWarning: '#9a6700', lightError: '#cf222e', darkPrimary: '#6f9bf0', darkAccent: '#6f9bf0', darkSecondary: '#8a94a6', darkSuccess: '#3fb950', darkInfo: '#6f9bf0', darkWarning: '#d29922', darkError: '#f85149' }),
-  'GET /api/users/self': (req, env, ctx) => json({ id: ctx.user.userId || ctx.user.email, username: ctx.user.email.split('@')[0], email: ctx.user.email, fullName: ctx.user.name || ctx.user.email.split('@')[0], admin: !!ctx.user.admin, group: 'Chow', groupId: GROUP_ID, groupSlug: 'chow', household: ctx.hh.name, householdId: ctx.hh.id, householdSlug: ctx.hh.id }),
-  'GET /api/groups/self': () => json({ id: GROUP_ID, name: 'Chow', slug: 'chow', preferences: { id: GROUP_ID, groupId: GROUP_ID, privateGroup: true, showAnnouncements: false }, aiProviderSettings: { defaultProviderId: null, audioProviderId: null, imageProviderId: null, providers: [], aiEnabled: false, audioProviderEnabled: false, imageProviderEnabled: false } }),
-  'GET /api/households/self': (req, env, ctx) => json({ id: ctx.hh.id, groupId: GROUP_ID, name: ctx.hh.name, slug: ctx.hh.id, group: 'Chow', preferences: { id: ctx.hh.id, privateHousehold: true, showAnnouncements: false, lockRecipeEditsFromOtherHouseholds: true, firstDayOfWeek: ctx.hh.settings.firstDay ?? 1, recipePublic: false, recipeShowNutrition: true, recipeShowAssets: false, recipeLandscapeView: false, recipeDisableComments: false }, users: [], webhooks: [] }),
+  'GET /api/users/self': (req, env, ctx) => json({ id: ctx.user.userId || ctx.user.email, username: ctx.user.email.split('@')[0], email: ctx.user.email, fullName: ctx.user.name || ctx.user.email.split('@')[0], admin: !!ctx.user.admin, group: 'Rover', groupId: GROUP_ID, groupSlug: 'chow', household: ctx.hh.name, householdId: ctx.hh.id, householdSlug: ctx.hh.id }),
+  'GET /api/groups/self': () => json({ id: GROUP_ID, name: 'Rover', slug: 'chow', preferences: { id: GROUP_ID, groupId: GROUP_ID, privateGroup: true, showAnnouncements: false }, aiProviderSettings: { defaultProviderId: null, audioProviderId: null, imageProviderId: null, providers: [], aiEnabled: false, audioProviderEnabled: false, imageProviderEnabled: false } }),
+  'GET /api/households/self': (req, env, ctx) => json({ id: ctx.hh.id, groupId: GROUP_ID, name: ctx.hh.name, slug: ctx.hh.id, group: 'Rover', preferences: { id: ctx.hh.id, privateHousehold: true, showAnnouncements: false, lockRecipeEditsFromOtherHouseholds: true, firstDayOfWeek: ctx.hh.settings.firstDay ?? 1, recipePublic: false, recipeShowNutrition: true, recipeShowAssets: false, recipeLandscapeView: false, recipeDisableComments: false }, users: [], webhooks: [] }),
   'GET /api/households/statistics': async (req, env) => {
     const c = async (sql) => (await env.DB.prepare(sql).first()).n;
     return json({ totalRecipes: await c('SELECT COUNT(*) AS n FROM recipes'), totalUsers: await c('SELECT COUNT(*) AS n FROM users'), totalCategories: await c(`SELECT COUNT(*) AS n FROM orgs WHERE kind = 'category'`), totalTags: await c(`SELECT COUNT(*) AS n FROM orgs WHERE kind = 'tag'`), totalTools: await c(`SELECT COUNT(*) AS n FROM orgs WHERE kind = 'tool'`) });
@@ -337,7 +337,7 @@ export async function handleCompat(request, env, ctx) {
   const url = new URL(request.url);
   if (url.pathname === '/api/app/about' || url.pathname === '/api/app/about/startup-info' || url.pathname === '/api/app/about/theme') return routes(request, env, ctx);
   const m = BEARER.exec(request.headers.get('authorization') || '');
-  if (!m) return error(401, 'not_authenticated', 'Send an API token: Authorization: Bearer chk_... (make one in Chow, Settings, API tokens)');
+  if (!m) return error(401, 'not_authenticated', 'Send an API token: Authorization: Bearer chk_... (make one in Rover, Settings, API tokens)');
   const t = await env.DB.prepare('SELECT * FROM tokens WHERE hash = ?').bind(await sha256(m[1])).first();
   if (!t) return error(401, 'bad_token', 'That API token is not valid (it may have been removed)');
   let user;

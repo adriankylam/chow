@@ -36,7 +36,7 @@ function urlTab(body) {
       status.replaceChildren(h('div', { class: 'ch-callout warn' }, er.message, er.code === 'fetch_failed' || er.code === 'no_recipe' ? h('span', null, ' ', h('a', { href: '#/new/paste' }, 'Paste the page instead')) : null));
     } finally { btn.disabled = false; }
   } }, h('label', { class: 'field' }, 'Recipe web address', input), h('div', { class: 'ch-row' }, btn), status,
-  h('p', { class: 'muted small' }, 'Chow reads the recipe data most recipe sites publish. You can check and change everything before saving.')));
+  h('p', { class: 'muted small' }, 'Rover reads the recipe data most recipe sites publish. You can check and change everything before saving.')));
   input.focus();
   const shared = sessionStorage.getItem('chow:shared-url');
   if (shared) { sessionStorage.removeItem('chow:shared-url'); input.value = shared; btn.click(); }
@@ -125,7 +125,7 @@ function photoTab(body) {
   };
   if (!state.me.features.ai) { body.replaceChildren(h('p', { class: 'muted' }, 'Photo reading isn\'t set up on this server yet (the Worker needs its AI binding).')); return; }
   body.replaceChildren(h('div', { class: 'ch-form' },
-    h('p', null, 'Take a photo of a cookbook page, a recipe card or a screenshot. Chow reads it into a draft you can check and fix before saving.'),
+    h('p', null, 'Take a photo of a cookbook page, a recipe card or a screenshot. Rover reads it into a draft you can check and fix before saving.'),
     h('div', { class: 'ch-row' },
       h('button', { type: 'button', class: 'btn primary', onclick: async () => go2(await pickFile('image/*')) }, icon('camera'), 'Choose a photo')),
     status,

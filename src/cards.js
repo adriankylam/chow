@@ -9,6 +9,7 @@ import { roleIn, rank } from './roles.js';
 import { UA, IMAGE_TYPES, MAX_IMAGE } from './library.js';
 import { okUrl } from './scrape.js';
 import { buildPass } from './wallet.js';
+import { siteOrigin } from './origin.js';
 
 export const BARCODES = ['code128', 'ean13', 'qr', 'pdf417', 'aztec', 'none'];
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -166,7 +167,7 @@ export const cardRoutes = {
   'GET /api/v1/cards/:id/pass': async (req, env, ctx, { id }, url) => {
     const { card, fail } = await cardFor(env, ctx, id);
     if (fail) return fail;
-    const r = await buildPass(env, card, url.origin);
+    const r = await buildPass(env, card, siteOrigin(url));
     if (r.fail) return r.fail;
     await env.DB.prepare('UPDATE cards SET wallet_at = ? WHERE id = ?').bind(Date.now(), id).run();
     const file = `${card.name.replace(/[^\w-]+/g, '-').replace(/^-|-$/g, '') || 'card'}.pkpass`;
@@ -184,7 +185,7 @@ export const cardRoutes = {
     } catch { /* the site may block Workers: still try /favicon.ico */ }
     return json({ icons: iconLinks(html, base) }, { cache: 'private, max-age=3600' });
   },
-  // A picture from the web, passed through (the page's CSP only loads pictures from Chow).
+  // A picture from the web, passed through (the page's CSP only loads pictures from Rover).
   'GET /api/v1/cards-logo': async (req, env, ctx, p, url) => {
     const u = okUrl(url.searchParams.get('u'));
     if (!u) return error(400, 'bad_url', 'Not a picture address');

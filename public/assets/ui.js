@@ -1,4 +1,4 @@
-// Small DOM and network helpers for the Chow web app (no framework, no build step).
+// Small DOM and network helpers for the Rover web app (no framework, no build step).
 
 // Screens build children with "cond ? el : null"; let append/replaceChildren skip the nulls
 // (and flatten arrays) instead of printing "null".

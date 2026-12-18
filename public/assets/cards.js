@@ -93,7 +93,7 @@ export async function renderCard(main, { id }) {
         { label: 'Copy number', icon: 'copy', onclick: () => navigator.clipboard.writeText(c.number).then(() => toast('Copied')) },
         c.expires && state.me.user.admin && state.me.features.dogear ? { label: 'Remind me before it expires', icon: 'task', onclick: remind } : null,
         'sep',
-        { label: 'Delete', icon: 'trash', danger: true, onclick: async () => { if (await confirm('Delete this card?', `"${c.name}" goes from Chow. A copy in Apple Wallet stays until you remove it there.`, { ok: 'Delete', danger: true })) { try { await api('DELETE', `/api/v1/cards/${c.id}`); go('#/cards'); } catch (er) { fail(er); } } } },
+        { label: 'Delete', icon: 'trash', danger: true, onclick: async () => { if (await confirm('Delete this card?', `"${c.name}" goes from Rover. A copy in Apple Wallet stays until you remove it there.`, { ok: 'Delete', danger: true })) { try { await api('DELETE', `/api/v1/cards/${c.id}`); go('#/cards'); } catch (er) { fail(er); } } } },
       ]) }, icon('more')) : null),
     tile(c, { big: true }),
     h('div', { class: 'ch-scan-panel', onclick: (e) => e.currentTarget.classList.toggle('max') , title: 'Tap to make it bigger' },
@@ -156,7 +156,7 @@ async function scan() {
       native.postMessage({ type: 'scan' });
     });
   }
-  if (!('BarcodeDetector' in window)) { toast('This browser can\'t read barcodes. Type the number, or use the Chow iPhone app.'); return null; }
+  if (!('BarcodeDetector' in window)) { toast('This browser can\'t read barcodes. Type the number, or use the Rover iPhone app.'); return null; }
   const detector = new window.BarcodeDetector();
   const found = (codes) => (codes && codes[0] ? { value: codes[0].rawValue, type: DETECTED[codes[0].format] || 'code128' } : null);
   const video = h('video', { class: 'ch-scan-video', playsinline: true, muted: true, autoplay: true });

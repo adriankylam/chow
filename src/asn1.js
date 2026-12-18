@@ -204,7 +204,7 @@ function name(parts) {
 }
 
 // A PKCS #10 request for Apple's "Pass Type ID certificate" page.
-export async function makeCsr(keys, { cn = 'Chow Wallet passes', email, country = 'AU' } = {}) {
+export async function makeCsr(keys, { cn = 'Rover Wallet passes', email, country = 'AU' } = {}) {
   const spki = new Uint8Array(await crypto.subtle.exportKey('spki', keys.publicKey));
   const subject = name([[OID.cn, cn], email ? [OID.email, email] : null, [OID.c, country]].filter(Boolean));
   const info = seq(int(0), subject, spki, ctx(0));

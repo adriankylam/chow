@@ -85,7 +85,7 @@ export async function renderFinder(main) {
   const draw = () => {
     chips.replaceChildren(...[...have].map((f) => h('span', { class: 'ch-chip' }, (lib.foods.get(f) || {}).name || '?', h('button', { type: 'button', title: 'Remove', onclick: () => { have.delete(f); markOnHand('foods', f, false); draw(); } }, icon('x')))),
       ...[...tools].map((t) => h('span', { class: 'ch-chip tool' }, icon('chef'), (lib.orgs.get(t) || {}).name || '?', h('button', { type: 'button', title: 'Remove', onclick: () => { tools.delete(t); markOnHand('orgs', t, false); draw(); } }, icon('x')))));
-    if (!have.size) { out.replaceChildren(h('p', { class: 'muted' }, 'Add what you have in the fridge and pantry. Chow remembers it for next time.')); return; }
+    if (!have.size) { out.replaceChildren(h('p', { class: 'muted' }, 'Add what you have in the fridge and pantry. Rover remembers it for next time.')); return; }
     const scored = [];
     for (const r of lib.recipes.values()) {
       const foods = r.foods || [];

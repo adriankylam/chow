@@ -1,4 +1,5 @@
-// Chow: recipes, meal plans and shopping lists for Adrian's households (replaces Mealie).
+// Rover (was Chow; the Worker, database and repo keep the name chow): recipes, meal plans,
+// shopping lists, trips and cards for Adrian's households.
 // A Worker with static assets, behind Cloudflare Access. public/ is an app shell with nothing
 // private in it; all data goes through /api/v1, which the Worker refuses unless Access signed
 // the person in AND they were invited in Collar (src/roles.js).
@@ -13,7 +14,7 @@
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",
-    "run_worker_first": ["/api/*"]
+    "run_worker_first": ["/api/*", "/", "/index.html", "/share/*"]
   },
   // Secrets (ACCESS_TEAM, ACCESS_AUD, ALLOWED_EMAIL = the owner, optional SERVICE_TOKEN_ID for
   // Kennel) are set in the Cloudflare dashboard, never in this repo. Optional, for Trips:
@@ -44,7 +45,7 @@
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["ChowClock"] }],
   // Time spent per person (src/lib/timespent.js), read by Kennel.
   "analytics_engine_datasets": [{ "binding": "TIME", "dataset": "app_time" }],
-  // Per-person API limit. Namespace ids are unique across Adrian's apps (50xx = Chow).
+  // Per-person API limit. Namespace ids are unique across Adrian's apps (50xx = Rover).
   "ratelimits": [
     { "name": "API_LIMIT", "namespace_id": "5001", "simple": { "limit": 600, "period": 60 } }
   ],

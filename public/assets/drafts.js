@@ -1,4 +1,4 @@
-// Draft (schema.org shape, from a web page, photo or import) -> Chow recipe input. Names that
+// Draft (schema.org shape, from a web page, photo or import) -> Rover recipe input. Names that
 // match the library become ids; the rest go as names and the server adds them.
 import { lib, unitList, foodList } from './store.js';
 import { parseIngredient } from './ingredients.js';

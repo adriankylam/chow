@@ -5,6 +5,7 @@
 import { json, error } from './lib/http.js';
 import { newId, parseJSON } from './db.js';
 import { body, clean, text, num, int, need, pickHousehold, token, DAY_RE } from './util.js';
+import { ORIGIN, siteOrigin } from './origin.js';
 import { addItems } from './lists.js';
 
 const KINDS = ['flight', 'train', 'transit', 'car', 'stay', 'activity', 'food', 'note'];
@@ -162,12 +163,12 @@ function fold(line) {
 }
 const nextDay = (d) => { const x = new Date(`${d}T12:00:00Z`); x.setUTCDate(x.getUTCDate() + 1); return x.toISOString().slice(0, 10); };
 
-export function tripIcs(trip, stops, { origin = 'https://chow.adrianlam.com', stamp = new Date() } = {}) {
+export function tripIcs(trip, stops, { origin = ORIGIN, stamp = new Date() } = {}) {
   const t = outTrip(trip);
   const tz = t.place.tz;
   const dt = (day, time) => (time ? `${tz ? `;TZID=${tz}` : ''}:${day.replace(/-/g, '')}T${time.replace(':', '')}00` : `;VALUE=DATE:${day.replace(/-/g, '')}`);
   const now = stamp.toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
-  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Chow//Trips//EN', 'CALSCALE:GREGORIAN', `X-WR-CALNAME:${icsText(t.name)}`];
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Rover//Trips//EN', 'CALSCALE:GREGORIAN', `X-WR-CALNAME:${icsText(t.name)}`];
   if (t.start) {
     lines.push('BEGIN:VEVENT', `UID:trip-${t.id}@chow`, `DTSTAMP:${now}`, `DTSTART;VALUE=DATE:${t.start.replace(/-/g, '')}`, `DTEND;VALUE=DATE:${nextDay(t.end || t.start).replace(/-/g, '')}`, `SUMMARY:${icsText(t.name)}`);
     if (t.place.name) lines.push(`LOCATION:${icsText(t.place.name)}`);
@@ -293,7 +294,7 @@ export const tripRoutes = {
     await bump(env, id);
     return json({ items: await itemsOf(env, id) });
   },
-  // "Still to buy" items -> a Chow shopping list.
+  // "Still to buy" items -> a Rover shopping list.
   'POST /api/v1/trips/:id/to-list': async (req, env, ctx, { id }) => {
     const { trip, fail } = await tripFor(env, ctx, id, 'cook');
     if (fail) return fail;
@@ -395,7 +396,7 @@ export const tripRoutes = {
   'GET /api/v1/trips/:id/calendar': async (req, env, ctx, { id }, url) => {
     const { trip, fail } = await tripFor(env, ctx, id);
     if (fail) return fail;
-    return new Response(tripIcs(trip, await stopsOf(env, id), { origin: url.origin }), { headers: { 'content-type': 'text/calendar; charset=utf-8', 'content-disposition': 'attachment; filename="trip.ics"', 'cache-control': 'no-store' } });
+    return new Response(tripIcs(trip, await stopsOf(env, id), { origin: siteOrigin(url) }), { headers: { 'content-type': 'text/calendar; charset=utf-8', 'content-disposition': 'attachment; filename="trip.ics"', 'cache-control': 'no-store' } });
   },
 
   // Packing templates
@@ -465,6 +466,6 @@ export const tripPublicRoutes = {
   'GET /api/public/trip/:token/calendar.ics': async (req, env, ctx, { token: tok }, url) => {
     const trip = await shareRow(env, tok);
     if (!trip) return error(404, 'not_found', 'This link has expired or was removed');
-    return new Response(tripIcs(trip, await stopsOf(env, trip.id), { origin: url.origin }), { headers: { 'content-type': 'text/calendar; charset=utf-8', 'cache-control': 'private, max-age=300' } });
+    return new Response(tripIcs(trip, await stopsOf(env, trip.id), { origin: siteOrigin(url) }), { headers: { 'content-type': 'text/calendar; charset=utf-8', 'cache-control': 'private, max-age=300' } });
   },
 };

@@ -19,7 +19,7 @@ struct PairView: View {
                         .frame(maxWidth: .infinity)
                         .accessibilityHidden(true)
                     Text("Link this iPhone").font(.largeTitle.bold())
-                    Text("On a computer, open Chow, go to **Settings**, then **Phones**, and choose **Link a phone**. Then scan the code it shows.")
+                    Text("On a computer, open Rover, go to **Settings**, then **Phones**, and choose **Link a phone**. Then scan the code it shows.")
                         .foregroundStyle(.secondary)
                     if let notice = session.notice {
                         Label(notice, systemImage: "exclamationmark.triangle")
@@ -65,7 +65,7 @@ struct PairView: View {
 
     private func link(_ text: String) {
         if !session.pair(with: text) {
-            problem = "That isn't a Chow link code. Make a new one in Settings on the web."
+            problem = "That isn't a Rover link code. Make a new one in Settings on the web."
         }
     }
 }

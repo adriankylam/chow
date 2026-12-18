@@ -1,8 +1,8 @@
-// Chow Worker: /api/* only (everything else is static files from public/).
+// Rover Worker: /api/* only (everything else is static files from public/).
 //   /api/public/*    share links (no sign-in; needs an Access Bypass)
 //   /api/app/v1/*    the iPhone app: a Collar device token, then the same routes as /api/v1
 //   /api/...         Mealie-compatible paths for Home Assistant: an API token (src/compat.js)
-//   /api/v1/*        everything else: Access sign-in, then the person must be invited to Chow
+//   /api/v1/*        everything else: Access sign-in, then the person must be invited to Rover
 //                    in Collar, rate limit, write guard, then src/api.js
 // No cron and no queues: webhooks use a Durable Object alarm (ChowClock).
 
@@ -14,6 +14,7 @@ import { isCompatPath, handleCompat } from './compat.js';
 import { recordTime } from './lib/timespent.js';
 import { seedUnits } from './library.js';
 import { BASE_UNITS } from '../public/assets/ingredients.js';
+import { moved } from './origin.js';
 
 export { ChowHome, ChowSave, ChowShop, ChowClock } from './entry.js';
 
@@ -71,6 +72,8 @@ async function limited(env, key) {
 
 export async function handle(request, env, ctx, { apiImpl = api } = {}) {
   const url = new URL(request.url);
+  const away = moved(request, url);
+  if (away) return away;
   if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(request);
 
   if (url.pathname.startsWith('/api/public/')) {
@@ -104,7 +107,7 @@ export async function handle(request, env, ctx, { apiImpl = api } = {}) {
     if (fail) return fail;
     return (await apiImpl(request, env, { ...ctx, user: { email: 'service', admin: true, scopes: {}, prefs: {} } })) || error(404, 'not_found', 'Not found');
   }
-  if (write && !writeGuard(request, url)) return error(403, 'cross_site', 'Changes must come from the Chow page');
+  if (write && !writeGuard(request, url)) return error(403, 'cross_site', 'Changes must come from the Rover page');
   const slow = await limited(env, `api:${who.email}`);
   if (slow) return slow;
   const fail = await prepare(env);
@@ -112,7 +115,7 @@ export async function handle(request, env, ctx, { apiImpl = api } = {}) {
   if (!env.COLLAR) return error(503, 'not_set_up', 'The chow Worker has no COLLAR binding');
   let user;
   try { user = await loadUser(env, who.email, ctx); } catch (err) { return collarDown(err); }
-  if (!user) return error(403, 'not_invited', `${who.email} hasn't been invited to Chow (or is paused). Ask Adrian to add you.`);
+  if (!user) return error(403, 'not_invited', `${who.email} hasn't been invited to Rover (or is paused). Ask Adrian to add you.`);
   if (url.pathname === '/api/v1/time') return recordTime(request, env, 'chow', who.email);
   const res = await apiImpl(request, env, { ...ctx, user });
   return res || error(404, 'not_found', 'Not found');
