@@ -21,6 +21,9 @@
   // GOOGLE_MAPS_KEY (Places, Routes and Static Maps; used only by the Worker) and PTV_DEVID +
   // PTV_KEY (live departures in Victoria; the same values as on adrianlam-com).
   "keep_vars": true,
+  // Plain settings live here, not in the dashboard: editing the Worker in the dashboard drops
+  // the COLLAR binding's props (Satchel then shows "Sign-in checks are not answering").
+  "vars": { "INBOX_ADDRESS": "trips@lamaservers.com" },
   "d1_databases": [
     { "binding": "DB", "database_name": "chow", "database_id": "14758ad2-65ae-4bd5-a187-936b3b526e3a" }
   ],
