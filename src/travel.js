@@ -13,8 +13,36 @@ import { guardPaused } from './lib/guard.js';
 
 const UA = 'Satchel trip planner (+https://satchel.adrianlam.com)';
 
+// Usage: each billed Google call and each PTV call adds one to a monthly count in D1 (meta
+// rows use:YYYY-MM:<sku>), for Kennel's usage card against Google's free monthly caps.
+// Cached answers don't reach here, so they don't count.
+let ENV = null;
+export function skuOf(url) {
+  const u = String(url);
+  if (u.includes('places:searchText')) return 'places_search';
+  if (/places\.googleapis\.com\/v1\/places\/[^/?]+\/photos\//.test(u) || u.includes('/media?')) return 'place_photos';
+  if (u.includes('places.googleapis.com/v1/places/')) return 'place_details';
+  if (u.includes('routes.googleapis.com')) return 'routes';
+  if (u.includes('tile.googleapis.com/v1/createSession')) return null; // free
+  if (u.includes('tile.googleapis.com')) return 'tiles';
+  if (u.includes('maps.googleapis.com/maps/api/staticmap')) return 'static_maps';
+  if (u.includes('timetableapi.ptv.vic.gov.au')) return 'ptv';
+  return null;
+}
+export function tally(env, url, n = 1) {
+  const sku = skuOf(url);
+  if (!sku || !env || !env.DB) return Promise.resolve();
+  const key = `use:${new Date().toISOString().slice(0, 7)}:${sku}`;
+  return env.DB.prepare("INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = CAST(value AS INTEGER) + ?").bind(key, String(n), n).run().catch(() => null);
+}
+async function tfetch(url, init) {
+  const res = await fetch(url, init);
+  tally(ENV, url);
+  return res;
+}
+
 async function getJSON(url, init = {}) {
-  const res = await fetch(url, { ...init, headers: { accept: 'application/json', 'user-agent': UA, ...(init.headers || {}) } });
+  const res = await tfetch(url, { ...init, headers: { accept: 'application/json', 'user-agent': UA, ...(init.headers || {}) } });
   const text = await res.text();
   let data = null;
   try { data = JSON.parse(text); } catch { data = null; }
@@ -245,7 +273,7 @@ const latLng = (v) => {
   return m ? { lat: Number(m[1]), lng: Number(m[2]) } : null;
 };
 
-export const travelRoutes = {
+const routesRaw = {
   'GET /api/v1/travel/places': async (req, env, ctx, p, url) => {
     const q = clean(url.searchParams.get('q'), 120);
     if (q.length < 2) return json({ places: [], source: 'none' });
@@ -287,7 +315,7 @@ export const travelRoutes = {
     return cached(req, ctx, 7 * 86400, async () => {
       for (const fresh of [false, true]) {
         const session = await tileSession(env, req, ctx, fresh);
-        const res = await fetch(`https://tile.googleapis.com/v1/2dtiles/${z}/${x}/${y}?session=${encodeURIComponent(session)}&key=${encodeURIComponent(env.GOOGLE_MAPS_KEY)}`, { headers: { 'user-agent': UA } });
+        const res = await tfetch(`https://tile.googleapis.com/v1/2dtiles/${z}/${x}/${y}?session=${encodeURIComponent(session)}&key=${encodeURIComponent(env.GOOGLE_MAPS_KEY)}`, { headers: { 'user-agent': UA } });
         if (res.ok) return new Response(res.body, { headers: { 'content-type': res.headers.get('content-type') || 'image/jpeg', 'cache-control': 'private, max-age=604800', 'x-content-type-options': 'nosniff' } });
         if (res.status !== 400 && res.status !== 401) return error(502, 'upstream', `Google tiles said ${res.status}`);
       }
@@ -321,7 +349,7 @@ export const travelRoutes = {
     const src = staticMapUrl(env, pts, { w: num(url.searchParams.get('w')) || 640, h: num(url.searchParams.get('h')) || 360 });
     if (!src) return error(400, 'bad_request', 'No places to show');
     return cached(req, ctx, 30 * 86400, async () => {
-      const res = await fetch(src, { headers: { 'user-agent': UA } });
+      const res = await tfetch(src, { headers: { 'user-agent': UA } });
       if (!res.ok) return error(502, 'upstream', `Google Static Maps said ${res.status}`);
       return new Response(res.body, { headers: { 'content-type': res.headers.get('content-type') || 'image/png', 'cache-control': 'private, max-age=2592000', 'x-content-type-options': 'nosniff' } });
     }, { key: url.toString() });
@@ -363,3 +391,18 @@ export const travelRoutes = {
     } catch (e) { return bad(e, 'Frankfurter'); }
   },
 };
+
+// Every route remembers env so tfetch can count the call.
+export const travelRoutes = Object.fromEntries(Object.entries(routesRaw).map(([k, f]) => [k, (req, env, ...rest) => { ENV = env; return f(req, env, ...rest); }]));
+export function useEnv(env) { ENV = env; }
+
+// Monthly usage, for Kennel (ChowHome.usage). Free monthly caps per Google SKU (Essentials
+// and Pro tiers, March 2025 pricing): 10,000 each for search, routes, static maps and tiles,
+// 5,000 for place details with ratings/hours (Pro/Enterprise), 1,000 for photos.
+export const FREE_CAPS = { places_search: 5000, place_details: 1000, place_photos: 1000, routes: 10000, tiles: 100000, static_maps: 10000 };
+export async function usage(env, month = new Date().toISOString().slice(0, 7)) {
+  const rows = (await env.DB.prepare('SELECT key, value FROM meta WHERE key LIKE ?').bind(`use:${month}:%`).all()).results;
+  const used = Object.fromEntries(rows.map((r) => [r.key.split(':')[2], Number(r.value) || 0]));
+  const skus = Object.keys(FREE_CAPS).map((k) => ({ sku: k, used: used[k] || 0, free: FREE_CAPS[k], pct: Math.round((100 * (used[k] || 0)) / FREE_CAPS[k]) }));
+  return { month, google: skus, ptv: used.ptv || 0, maps: !!env.GOOGLE_MAPS_KEY };
+}

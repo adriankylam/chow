@@ -6,6 +6,7 @@ import { page, state, canIn, go } from './app.js';
 import { fmtRange, countdown, newTrip, KINDS } from './trips.js';
 import { flag } from './countries.js';
 import { nightsBetween } from './packing.js';
+import { awayDays } from './away.js';
 
 const KIND = Object.fromEntries(KINDS.map(([k, l, i]) => [k, { label: l, icon: i }]));
 const BOOKED = new Set(['flight', 'train', 'transit', 'car', 'stay']);
@@ -125,11 +126,13 @@ export async function renderToday(main) {
   try {
     const plans = (await api('GET', `/api/v1/plans?household=${state.household}&from=${t0}&to=${addDays(t0, 6)}`)).plans;
     const days = [...Array(7)].map((_, i) => addDays(t0, i));
+    const away = await awayDays();
     const rows = days.map((d) => {
+      const trip = away.get(d);
       const meals = plans.filter((p) => p.day === d).sort((a, b) => MEAL_ORDER.indexOf(a.type) - MEAL_ORDER.indexOf(b.type));
       return h('div', { class: `ch-today-day${d === t0 ? ' now' : ''}` },
         h('span', { class: 'ch-today-dname' }, d === t0 ? 'Today' : dayName(d, { weekday: 'short' })),
-        meals.length ? h('div', { class: 'ch-today-meals' }, meals.map((p) => {
+        trip && !plans.some((p) => p.day === d) ? h('span', { class: 'muted small' }, icon('plane'), ` Away · ${trip.name}`) : meals.length ? h('div', { class: 'ch-today-meals' }, meals.map((p) => {
           const r = p.recipe && lib.recipes.get(p.recipe);
           const title = p.title || (r ? r.name : 'Recipe');
           return h(r ? 'a' : 'span', { class: 'ch-today-meal', href: r ? `#/r/${encodeURIComponent(r.slug)}` : undefined },

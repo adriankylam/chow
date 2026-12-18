@@ -2,6 +2,7 @@
 // and label (aisle). Adding a recipe merges its ingredients into unticked items with the same
 // food and unit. lists.rev goes up on every change, so an open list polls one row.
 
+import { awayDays } from './away.js';
 import { json, error } from './lib/http.js';
 import { newId, parseJSON } from './db.js';
 import { body, clean, num, need, pickHousehold } from './util.js';
@@ -280,9 +281,13 @@ export const listRoutes = {
     const { list, fail } = await listFor(env, ctx, id, 'cook');
     if (fail) return fail;
     const b = await body(req);
-    const plans = (await env.DB.prepare('SELECT recipe FROM plans WHERE household = ? AND day >= ? AND day <= ? AND recipe IS NOT NULL').bind(list.household, String(b.from || ''), String(b.to || '')).all()).results;
+    const from = String(b.from || ''), to = String(b.to || '');
+    const all = (await env.DB.prepare('SELECT recipe, day FROM plans WHERE household = ? AND day >= ? AND day <= ? AND recipe IS NOT NULL').bind(list.household, from, to).all()).results;
+    // Meals on days you're away on a trip are left off (they stay in the plan).
+    const away = await awayDays(env, list.household, from, to);
+    const plans = all.filter((p) => !away.has(p.day));
     for (const p of plans) await addRecipeToList(env, list, p.recipe, 1);
-    return json({ added: plans.length, items: await itemsOf(env, id) });
+    return json({ added: plans.length, away: all.length - plans.length, items: await itemsOf(env, id) });
   },
   'POST /api/v1/lists/:id/clear': async (req, env, ctx, { id }) => {
     const { fail } = await listFor(env, ctx, id, 'cook');

@@ -72,6 +72,13 @@ async function travel(body) {
     row(f.maps, 'Google Maps', 'On: place search, routes, train times between stops and trip maps.', 'Off: only cities and towns can be found. Add the GOOGLE_MAPS_KEY secret to the satchel Worker to turn it on.'),
     row(f.ptv, 'PTV live departures', 'On: live Victorian departures on train, tram and bus stops in a trip.', 'Off: add the PTV_DEVID and PTV_KEY secrets to the satchel Worker.'),
     row(true, 'Weather, currency and holidays', 'Always on (Open-Meteo, exchange rates and public holidays need no key).', '')));
+  let inbox = {};
+  try { inbox = await api('GET', `/api/v1/inbox?household=${state.household}`); } catch { /* not a cook */ }
+  body.append(card('Email in',
+    inbox.address
+      ? h('p', null, 'Forward booking confirmations to ', h('b', null, inbox.address), '. Flights, trains, hotels, car hire, restaurant and event bookings land on the trip whose dates cover them; anything else waits under Bookings to file on the Trips page.')
+      : h('p', { class: 'muted small' }, 'Not set up. Add an Email Routing rule that sends an address (like trips@lamaservers.com) to the satchel Worker, then set the INBOX_ADDRESS variable on the Worker to that address so it shows here.'),
+    h('p', { class: 'muted small' }, 'Only mail from people who can plan trips here is taken, and only when their email provider vouches for the sender (SPF or DKIM).')));
 }
 
 // ---------- Apple Wallet ----------
