@@ -127,7 +127,7 @@ export async function buildPass(env, card, { logo = null } = {}) {
   if (!s) return { fail: error(409, 'wallet_not_set_up', 'Apple Wallet isn\'t set up yet. Adrian can set it up in Settings > Wallet.') };
   const enc = new TextEncoder();
   const files = [{ name: 'pass.json', data: enc.encode(JSON.stringify(passJson(card, { passTypeId: s.passTypeId, teamId: s.teamId, hasLogo: isPng(logo) }))) }];
-  const appIcon = await bytesOf(await env.ASSETS.fetch(new Request('https://assets.local/icons/icon-192.v3.png')).catch(() => null));
+  const appIcon = await bytesOf(await env.ASSETS.fetch(new Request('https://assets.local/icons/icon-192.v4.png')).catch(() => null));
   const icon = isPng(logo) ? logo : isPng(appIcon) ? appIcon : null;
   if (icon) { files.push({ name: 'icon.png', data: icon }, { name: 'icon@2x.png', data: icon }); }
   if (isPng(logo)) files.push({ name: 'logo.png', data: logo }, { name: 'logo@2x.png', data: logo });
