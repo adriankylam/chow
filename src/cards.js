@@ -87,6 +87,12 @@ export const cardRoutes = {
     const file = `${c.name.replace(/[^\w-]+/g, '-').replace(/^-|-$/g, '') || 'card'}.pkpass`;
     return new Response(r.bytes, { headers: { 'content-type': 'application/vnd.apple.pkpass', 'content-disposition': `attachment; filename="${file}"`, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
   },
+  // A store that isn't in Satchel's list: its website and logo from Wikidata (free, no key).
+  'GET /api/v1/cards-site': async (req, env, ctx, p, url) => {
+    const name = clean(url.searchParams.get('name'), 80);
+    if (name.length < 2) return json({ website: '', logo: '' });
+    try { return json(await siteFor(name), { cache: 'private, max-age=86400' }); } catch { return json({ website: '', logo: '' }); }
+  },
   // Logo ideas from a shop's website: its icons, biggest first.
   'GET /api/v1/cards-logos': async (req, env, ctx, p, url) => {
     const site = okUrl(/^https?:\/\//i.test(url.searchParams.get('site') || '') ? url.searchParams.get('site') : `https://${url.searchParams.get('site') || ''}`);
@@ -112,3 +118,31 @@ export const cardRoutes = {
     } catch { return error(502, 'no_picture', 'Could not get that picture'); }
   },
 };
+
+
+// Company name -> { website, logo } from Wikidata: the first match that has an official website
+// (P856), Australian sites first; logo (P154) as a 256 px picture from Wikimedia Commons.
+const WD = 'https://www.wikidata.org/w/api.php';
+async function wd(params) {
+  const res = await fetch(`${WD}?${new URLSearchParams({ format: 'json', ...params })}`, { headers: { accept: 'application/json', 'user-agent': UA }, cf: { cacheTtl: 86400 } });
+  if (!res.ok) throw new Error(`Wikidata ${res.status}`);
+  return res.json();
+}
+const claimValues = (e, prop) => ((e.claims || {})[prop] || []).filter((c) => c.rank !== 'deprecated').map((c) => c.mainsnak && c.mainsnak.datavalue && c.mainsnak.datavalue.value).filter((v) => typeof v === 'string');
+export async function siteFor(name) {
+  const found = await wd({ action: 'wbsearchentities', search: name, language: 'en', uselang: 'en', type: 'item', limit: '6' });
+  const ids = (found.search || []).map((x) => x.id).filter((id) => /^Q\d+$/.test(id));
+  if (!ids.length) return { website: '', logo: '' };
+  const got = await wd({ action: 'wbgetentities', ids: ids.join('|'), props: 'claims' });
+  for (const id of ids) {
+    const e = (got.entities || {})[id];
+    if (!e) continue;
+    const sites = claimValues(e, 'P856').filter((u) => /^https?:\/\//i.test(u));
+    if (!sites.length) continue;
+    const website = sites.find((u) => /\.au(\/|$)/i.test(u)) || sites[0];
+    const file = claimValues(e, 'P154')[0];
+    const logo = file ? `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(file.replace(/ /g, '_'))}?width=256` : '';
+    return { website, logo };
+  }
+  return { website: '', logo: '' };
+}

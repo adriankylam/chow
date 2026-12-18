@@ -311,6 +311,19 @@ export async function editCard(c) {
       h('span', { class: 'ch-wallet-dot', style: { background: st.color } }), h('span', null, st.name), h('span', { class: 'muted small' }, st.site))));
   };
   name.addEventListener('input', drawSugg);
+  // A store not in the list: look up its website and logo on the web (Wikidata) once the name is typed.
+  let looked = '';
+  name.addEventListener('change', async () => {
+    const n = name.value.trim();
+    if (n.length < 2 || n === looked || logoBlob || (c && c.logo) || matchStores(n).some((st) => st.name.toLowerCase() === n.toLowerCase())) return;
+    looked = n;
+    try {
+      const r = await api('GET', `/api/v1/cards-site?name=${encodeURIComponent(n)}`);
+      if (name.value.trim() !== n) return;
+      if (r.website && !f.website) { f.website = r.website; site.value = r.website.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, ''); }
+      if (r.website || r.logo) autoLogo(r.website ? new URL(r.website).hostname : '', r.logo);
+    } catch { /* optional */ }
+  });
   const stores = h('span', { class: 'muted small' });
   const drawStores = () => { stores.textContent = f.locations.length ? f.locations.map((l) => l.name).join(', ') : 'None'; };
   drawStores();
@@ -337,10 +350,10 @@ export async function editCard(c) {
   };
 
   // The store's logo, picked for you (the first one that loads); "Find the logo" picks by hand.
-  const autoLogo = async (siteName) => {
+  const autoLogo = async (siteName, first = '') => {
     try {
-      const r = await api('GET', `/api/v1/cards-logos?site=${encodeURIComponent(siteName)}`);
-      for (const u of r.icons.slice(0, 4)) {
+      const r = siteName ? await api('GET', `/api/v1/cards-logos?site=${encodeURIComponent(siteName)}`) : { icons: [] };
+      for (const u of [first, ...r.icons.slice(0, 4)].filter(Boolean)) {
         const res = await api('GET', `/api/v1/cards-logo?u=${encodeURIComponent(u)}`, undefined, { raw: true }).catch(() => null);
         if (!res || !res.ok) continue;
         if (logoBlob) return; // picked by hand meanwhile
@@ -353,7 +366,7 @@ export async function editCard(c) {
   drawPreview();
   drawCode();
   const content = h('div', { class: 'ch-card-edit' },
-    preview,
+    c ? preview : null, // adding: no big preview, so the fields fit above the keyboard
     codeBox,
     h('div', { class: 'ch-row' }, h('button', { type: 'button', class: 'btn', onclick: async () => { const r = await scan(); if (r) { scanned = true; f.number = r.value; f.code = ''; f.barcode = r.type; number.value = r.value; code.value = ''; type.value = r.type; drawPreview(); drawCode(); } } }, icon('scan'), 'Scan the barcode')),
     h('label', { class: 'field' }, 'Store or card name', name), sugg,
