@@ -139,6 +139,8 @@ async function boot() {
   document.getElementById('scrim').addEventListener('click', () => document.body.classList.remove('side-open'));
   document.querySelector('[data-act="new"]').addEventListener('click', () => go('#/new'));
   document.querySelector('[data-act="find"]').addEventListener('click', () => { go('#/'); setTimeout(() => { const i = document.querySelector('.ch-search input'); if (i) i.focus(); }, 50); });
+  // Listen before the first await: the iPhone app may set the route while Satchel starts.
+  window.addEventListener('hashchange', () => { if (state.me && state.household) route(); });
   const had = await loadLocal();
   const cachedMe = await import('./store.js').then((m) => m.kvGet('me'));
   try {
@@ -159,7 +161,6 @@ async function boot() {
   try { await refresh(); } catch (e) { fail(e); }
   if (!had) route();
   onChange(() => renderSide());
-  window.addEventListener('hashchange', route);
   window.addEventListener('online', async () => { state.online = true; for (const id of await pendingLists()) await flushList(id).catch(() => null); refresh().catch(() => null); });
   window.addEventListener('offline', () => { state.online = false; setSync('offline', false); });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh().catch(() => null); });
