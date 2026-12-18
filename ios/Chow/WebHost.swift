@@ -152,6 +152,9 @@ final class WebHost: NSObject, WKNavigationDelegate, WKScriptMessageHandler, WKS
 /// The app screen: the shared web view, full screen.
 struct WebScreen: UIViewRepresentable {
     let route: String?
+    /// Several tabs share the one web view; only the selected tab's screen holds it, or a
+    /// hidden tab could take it and leave the visible one blank.
+    var active = true
     @EnvironmentObject var session: Session
 
     func makeUIView(context: Context) -> UIView {
@@ -164,6 +167,7 @@ struct WebScreen: UIViewRepresentable {
         guard let link = session.link else { return }
         let web = WebHost.shared
         web.configure(link: link, session: session)
+        guard active else { return }
         if web.webView.superview !== host {
             web.webView.removeFromSuperview()
             web.webView.translatesAutoresizingMaskIntoConstraints = false
