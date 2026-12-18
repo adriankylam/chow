@@ -1,4 +1,4 @@
-// Flights › Import, share and more: import from AirTrail and other apps, export, public share
+// Settings › Trips › Flights: import from AirTrail and other apps, export, public share
 // pages, calendar feeds, custom fields, units and times, and tools (duplicates, track times).
 import { h, icon, api, toast, fail, dialog, confirm, pickFile, download } from './ui.js';
 import { kvSet } from './store.js';
@@ -14,8 +14,13 @@ const SHARE_BITS = [['map', 'Map'], ['tracks', 'Flight tracks on the map'], ['st
 const REMINDERS = [[0, 'No reminder'], [30, '30 minutes before'], [60, '1 hour before'], [120, '2 hours before'], [180, '3 hours before'], [1440, '1 day before']];
 
 export async function renderFlightSettings(main) {
+  location.replace('#/settings/flights');
+}
+
+// Settings > Trips > Flights: rendered inside the Settings page.
+export async function flightSettings(outer) {
   const body = h('div', { class: 'ch-fl-settings' });
-  frame(main, 'settings', body);
+  outer.replaceChildren(body);
   try { await loadFlights(); } catch (e) { body.replaceChildren(h('p', { class: 'muted' }, e.message)); return; }
   const cook = canIn(state.household, 'cook');
   const editor = canIn(state.household, 'editor');

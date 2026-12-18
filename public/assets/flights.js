@@ -14,7 +14,7 @@ import {
 } from './flightcommon.js';
 import { parseTrackFile, pickLeg, trackSummary, detectTimes } from './flighttrack.js';
 
-export const TABS = [['', 'Flights', 'plane'], ['stats', 'Statistics', 'grid'], ['countries', 'Countries', 'globe'], ['settings', 'Import, share and more', 'gear']];
+export const TABS = [['', 'Flights', 'plane'], ['stats', 'Statistics', 'grid'], ['countries', 'Countries', 'globe']];
 
 // Data shared by the Flights tabs (one load per visit).
 export const fl = { household: null, flights: [], fields: [], lookup: {}, trips: [], view: { scope: 'all', year: 'all', person: '', q: '', pick: null } };
@@ -97,7 +97,7 @@ export async function renderFlights(main, { tab = '', id = null } = {}) {
     if (!fl.flights.length) {
       body.replaceChildren(h('div', { class: 'ch-empty' }, h('p', null, 'No flights logged yet.'),
         h('p', { class: 'muted small' }, 'Add the flights you take to see them on a map, with distance, time in the air, airports and countries. Coming from AirTrail, Flightradar24, Flighty, App in the Air or another app? Import its export file.'),
-        cook ? h('div', { class: 'ch-row', style: { justifyContent: 'center' } }, h('a', { class: 'btn', href: '#/flights/settings' }, icon('upload'), 'Import flights'), h('button', { type: 'button', class: 'btn primary', onclick: () => editFlight(null) }, icon('plus'), 'Add flight')) : null));
+        cook ? h('div', { class: 'ch-row', style: { justifyContent: 'center' } }, h('a', { class: 'btn', href: '#/settings/flights' }, icon('upload'), 'Import flights'), h('button', { type: 'button', class: 'btn primary', onclick: () => editFlight(null) }, icon('plus'), 'Add flight')) : null));
       return;
     }
     const list = filtered();
