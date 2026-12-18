@@ -189,8 +189,57 @@ export async function renderMaps(main) {
 
   // ----- Panels -----
   const searchBox = h('input', { class: 'ch-input', type: 'search', placeholder: 'Search places', 'aria-label': 'Search places', autocomplete: 'off' });
-  searchBox.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); search(searchBox.value); } });
-  const searchRow = h('div', { class: 'ch-map-search' }, icon('search'), searchBox);
+  // Suggestions while typing: your saved and recent places first, then Google's (one session
+  // token per search, so only the place you open is billed).
+  const suggestBox = h('div', { class: 'ch-map-suggest', role: 'listbox', hidden: true });
+  let session = '';
+  let typing = 0;
+  let pick = -1;
+  const newSession = () => { session = (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2)).replace(/[^\w-]/g, ''); };
+  const hideSuggest = () => { suggestBox.hidden = true; suggestBox.replaceChildren(); pick = -1; };
+  function showSuggest(items) {
+    pick = -1;
+    if (!items.length) { hideSuggest(); return; }
+    suggestBox.replaceChildren(...items.map((p) => h('button', { type: 'button', class: 'ch-msug', role: 'option',
+      onmousedown: (e) => e.preventDefault(),
+      onclick: () => { hideSuggest(); searchBox.value = p.name; searchBox.blur(); openPlace(p, { session: p.local ? '' : session }); newSession(); } },
+    icon(p.local ? (p.list ? 'heart' : 'clock') : 'pin'), h('span', null, h('b', null, p.name), p.address ? h('small', { class: 'muted' }, p.address) : null))));
+    suggestBox.hidden = false;
+  }
+  searchBox.addEventListener('input', () => {
+    const q = searchBox.value.trim();
+    clearTimeout(typing);
+    if (q.length < 2) { hideSuggest(); return; }
+    const low = q.toLowerCase();
+    const seen = new Set();
+    const local = [...saved.map((p) => ({ ...p, local: true })), ...recent.map((p) => ({ ...p, local: true }))]
+      .filter((p) => `${p.name} ${p.address || ''}`.toLowerCase().includes(low) && !seen.has(p.name) && seen.add(p.name)).slice(0, 3);
+    showSuggest(local);
+    if (q.length < 3 || !features.maps) return;
+    if (!session) newSession();
+    typing = setTimeout(async () => {
+      try {
+        const c = center();
+        const r = await api('GET', `/api/v1/travel/suggest?q=${encodeURIComponent(q)}&near=${c.lat.toFixed(3)},${c.lng.toFixed(3)}&session=${session}`);
+        if (searchBox.value.trim() !== q) return;
+        const ids = new Set(local.map((p) => p.placeId || p.id).filter(Boolean));
+        showSuggest([...local, ...r.places.filter((p) => !ids.has(p.id))]);
+      } catch { /* keep what is shown */ }
+    }, 250);
+  });
+  searchBox.addEventListener('blur', () => setTimeout(hideSuggest, 150));
+  searchBox.addEventListener('keydown', (e) => {
+    const opts = [...suggestBox.children];
+    if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && opts.length && !suggestBox.hidden) {
+      e.preventDefault();
+      pick = (pick + (e.key === 'ArrowDown' ? 1 : -1) + opts.length) % opts.length;
+      opts.forEach((o, i) => o.classList.toggle('on', i === pick));
+      return;
+    }
+    if (e.key === 'Escape') { hideSuggest(); return; }
+    if (e.key === 'Enter') { e.preventDefault(); if (pick >= 0 && opts[pick]) { opts[pick].click(); return; } hideSuggest(); search(searchBox.value); }
+  });
+  const searchRow = h('div', { class: 'ch-map-search' }, icon('search'), searchBox, suggestBox);
 
   function showHome() {
     drawRoute(null);
@@ -287,7 +336,7 @@ export async function renderMaps(main) {
     } catch (e) { panel.replaceChildren(searchRow, h('div', { class: 'ch-map-body' }, h('p', { class: 'muted' }, e.message))); }
   }
 
-  async function openPlace(p) {
+  async function openPlace(p, { session: sess = '' } = {}) {
     remember(p);
     clearMarkers();
     pin(p, 'open', null);
@@ -321,7 +370,15 @@ export async function renderMaps(main) {
     card.replaceChildren(...base({ ...p, photos: [] }));
     const pid = p.id || p.placeId;
     if (pid && features.maps) {
-      try { const r = await api('GET', `/api/v1/travel/place?id=${encodeURIComponent(pid)}`); card.replaceChildren(...base(r.place)); } catch { /* keep the basic card */ }
+      try {
+        const r = await api('GET', `/api/v1/travel/place?id=${encodeURIComponent(pid)}${sess ? `&session=${sess}` : ''}`);
+        card.replaceChildren(...base(r.place));
+        if (!Number.isFinite(p.lat) && Number.isFinite(r.place.lat)) { // picked from suggestions: no position until now
+          clearMarkers(); pin(r.place, 'open', null);
+          if (map) map.flyTo({ center: [r.place.lng, r.place.lat], zoom: Math.max(map.getZoom(), 15), offset: [innerWidth > 760 ? 200 : 0, innerWidth > 760 ? 0 : -120] });
+          remember(r.place);
+        }
+      } catch { /* keep the basic card */ }
     }
   }
 

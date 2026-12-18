@@ -934,3 +934,12 @@ button.ch-fl-bar:hover .ch-fl-bar-k { color: var(--mini-accent); }
 .ch-inbox-row { display: flex; align-items: center; gap: 8px; padding-top: 8px; border-top: 1px solid var(--mini-line, #d9dee5); }
 .ch-side-btn[hidden] { display: none; }
 >>>>>>> origin/main
+/* Maps search suggestions */
+.ch-map-search { position: relative; }
+.ch-map-suggest { position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 20; background: var(--mini-surface); border: 1px solid var(--mini-line); border-radius: 14px; box-shadow: 0 8px 24px rgb(0 0 0 / .18); padding: 4px; max-height: 320px; overflow: auto; }
+.ch-msug { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 8px 10px; border: 0; border-radius: 10px; background: none; color: var(--mini-text); font: inherit; cursor: pointer; }
+.ch-msug:hover, .ch-msug.on { background: var(--mini-soft, rgb(127 127 127 / .12)); }
+.ch-msug svg { flex: none; width: 16px; height: 16px; color: var(--mini-muted); }
+.ch-msug span { display: flex; flex-direction: column; min-width: 0; }
+.ch-msug b, .ch-msug small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ch-msug b { font-weight: 600; }
