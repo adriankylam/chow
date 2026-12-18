@@ -67,6 +67,14 @@ export async function tripsAhead(env, { household, days = 14, now = Date.now() }
   return { household: { id: hh.id, name: hh.name }, today, trips, url: `${ORIGIN}/#/trips` };
 }
 
+export async function everythingAhead(env, { household, tripDays = 14, mealDays = 0, now = Date.now() } = {}) {
+  const [t, m] = await Promise.all([
+    tripsAhead(env, { household, days: tripDays, now }),
+    mealDays > 0 ? mealsAhead(env, { household, days: mealDays, now }) : null,
+  ]);
+  return { household: t.household, today: t.today, trips: t.trips, tripsUrl: t.url, ...(m ? { meals: m.meals, mealsUrl: m.url } : {}) };
+}
+
 export async function mealsAhead(env, { household, days = 7, now = Date.now() } = {}) {
   const all = await households(env);
   const hh = all.find((h) => h.id === household) || all[0];
@@ -97,6 +105,9 @@ export class ChowHome extends WorkerEntrypoint {
   // { household, days } -> { today, trips: [{ id, name, place, start, end, days, nights, items, packed, buy, bookings, firstStop, url }], url }
   // Kennel's weekly digest: trips under way or starting within `days` days.
   trips(opts = {}) { return run(this.env, () => tripsAhead(this.env, opts)); }
+  // One call for everything Satchel adds to Kennel's digest and dashboard:
+  // { household, tripDays, mealDays } -> { today, trips, tripsUrl, meals?, mealsUrl? } (meals only when mealDays > 0).
+  ahead(opts = {}) { return run(this.env, () => everythingAhead(this.env, opts)); }
   // For Kennel's health card.
   health() {
     return run(this.env, async () => {

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { freshEnv, client } from './helpers.js';
-import { tripsAhead } from '../src/entry.js';
+import { tripsAhead, everythingAhead } from '../src/entry.js';
 
 test('tripsAhead: trips under way or starting soon, with packing and first booking', async () => {
   const env = freshEnv();
@@ -27,4 +27,17 @@ test('tripsAhead: trips under way or starting soon, with packing and first booki
   assert.deepEqual(t.firstStop, { kind: 'flight', title: 'QF79', day: '2027-04-03', time: '09:45' });
   assert.match(t.url, /#\/trips\//);
   assert.equal(r.trips[0].days, -2);
+});
+
+test('everythingAhead: trips and, when asked, meals in one call', async () => {
+  const env = freshEnv();
+  const api = client(env);
+  const now = Date.parse('2027-04-01T00:00:00Z');
+  await api('POST', '/api/v1/trips', { name: 'Tokyo', start: '2027-04-03', end: '2027-04-10' });
+  const a = await everythingAhead(env, { tripDays: 14, now });
+  assert.equal(a.trips.length, 1);
+  assert.equal(a.meals, undefined);
+  const b = await everythingAhead(env, { tripDays: 14, mealDays: 7, now });
+  assert.ok(Array.isArray(b.meals));
+  assert.match(b.mealsUrl, /#\/plan/);
 });
