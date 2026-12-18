@@ -32,7 +32,7 @@ const LIST = [
   ['IHG One Rewards', 'ihg.com', '#f0821e', W, 'code128', 'ihg holiday inn intercontinental crowne plaza'],
   ['Medicare', 'servicesaustralia.gov.au', '#007a33', W, 'none', 'medicare card'],
   ['State Library Victoria', 'slv.vic.gov.au', '#111111', W, 'code128', 'library slv'],
-  ['Darebin Libraries', 'darebinlibraries.vic.gov.au', '#5b2c86', W, 'code128', 'library darebin'],
+  ['Darebin Libraries', 'darebinlibraries.vic.gov.au', '#5b2c86', W, 'code128', 'library darebin preston northcote reservoir fairfield'],
   ['Yarra Libraries', 'yarracity.vic.gov.au', '#00857c', W, 'code128', 'library yarra'],
   ['City of Melbourne Libraries', 'melbourne.vic.gov.au', '#111111', W, 'code128', 'library melbourne'],
   ['Kathmandu Summit Club', 'kathmandu.com.au', '#ed1c24', W, 'code128', 'kathmandu'],
@@ -112,7 +112,8 @@ const LIST = [
   ['nib', 'nib.com.au', '#00a651', W, 'none', 'nib health insurance'],
   ['Opal card', 'transportnsw.info', '#111111', W, 'none', 'opal sydney transport'],
   ['Merri-bek Libraries', 'merri-bek.vic.gov.au', '#111111', W, 'code128', 'library moreland merribek'],
-  ['Banyule Libraries', 'yprl.vic.gov.au', '#00857c', W, 'code128', 'library yarra plenty ivanhoe'],
+  ['Yarra Plenty Regional Library', 'yprl.vic.gov.au', '#00857c', W, 'code128', 'library yprl banyule nillumbik whittlesea ivanhoe eltham'],
+  ['Moonee Valley Libraries', 'mvcc.vic.gov.au', '#00205b', W, 'code128', 'library moonee valley ascot vale avondale heights flemington niddrie sunshine'],
   ['Boroondara Libraries', 'boroondara.vic.gov.au', '#111111', W, 'code128', 'library boroondara kew hawthorn'],
 ];
 
