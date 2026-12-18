@@ -113,7 +113,19 @@ export function senderVerified(results, from) {
   if (dkim.some((d) => d === domain || domain.endsWith(`.${d}`))) return true;
   const spf = /spf=pass[^;]*?smtp\.mailfrom=(?:[^@;\s]*@)?([a-z0-9.-]+)/.exec(r);
   if (spf && (spf[1] === domain || spf[1].endsWith(`.${domain}`))) return true;
-  return /dmarc=pass/.test(r) && new RegExp(`header\\.from=${domain.replace(/\./g, '\\.')}`).test(r);
+  const dmarc = /dmarc=pass[^;]*?header\.from=([a-z0-9.-]+)/.exec(r);
+  return !!dmarc && dmarc[1] === domain;
+}
+
+// The first Authentication-Results header in the raw message. Cloudflare Email Routing adds its
+// own at the TOP, so one lower down could have been written by the sender (and
+// headers.get() would join them all). Same rule as Paws parcels mail.
+export function topAuthResults(raw) {
+  const text = typeof raw === 'string' ? raw : new TextDecoder().decode(raw.slice(0, 65536));
+  const i = text.search(/\r?\n\r?\n/);
+  const head = (i < 0 ? text : text.slice(0, i)).replace(/\r?\n[ \t]+/g, ' ');
+  const line = head.split(/\r?\n/).find((l) => /^authentication-results:/i.test(l));
+  return line ? line.replace(/^authentication-results:\s*/i, '') : '';
 }
 
 // --- inbox (meta table, one JSON list per household) -------------------------------------
@@ -175,7 +187,7 @@ export async function takeEmail(env, { from, raw, results }) {
 export async function handleEmail(message, env) {
   const raw = await new Response(message.raw).arrayBuffer();
   if (raw.byteLength > 5 * 1024 * 1024) { message.setReject('That email is too big for Satchel (5 MB)'); return; }
-  const r = await takeEmail(env, { from: message.from, raw, results: message.headers.get('authentication-results') });
+  const r = await takeEmail(env, { from: message.from, raw, results: topAuthResults(raw) });
   if (!r.ok) message.setReject(r.reason === 'unverified' ? 'Satchel could not check who sent this' : 'Satchel only takes bookings from people who plan trips in it');
 }
 

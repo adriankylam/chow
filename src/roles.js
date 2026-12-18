@@ -33,7 +33,7 @@ function claimedEmail(request) {
 
 // -> { email } | { service: true } | { fail: code, message }
 export async function signedIn(request, env, opts) {
-  if (!env.ACCESS_TEAM || !env.ACCESS_AUD || !env.ALLOWED_EMAIL) return { fail: 'not_set_up', message: 'The chow Worker is missing ACCESS_TEAM, ACCESS_AUD or ALLOWED_EMAIL' };
+  if (!env.ACCESS_TEAM || !env.ACCESS_AUD || !env.ALLOWED_EMAIL) return { fail: 'not_set_up', message: 'The satchel Worker is missing ACCESS_TEAM, ACCESS_AUD or ALLOWED_EMAIL' };
   const claimed = claimedEmail(request);
   const e2 = claimed ? { ...env, ALLOWED_EMAIL: claimed } : env;
   const who = await verifyAccess(request, e2, opts);

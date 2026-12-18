@@ -91,7 +91,7 @@ export async function handle(request, env, ctx, { apiImpl = api } = {}) {
     if (slow) return slow;
     const fail = await prepare(env);
     if (fail) return fail;
-    if (!env.COLLAR && !url.pathname.startsWith('/api/app/about')) return error(503, 'not_set_up', 'The chow Worker has no COLLAR binding');
+    if (!env.COLLAR && !url.pathname.startsWith('/api/app/about')) return error(503, 'not_set_up', 'The satchel Worker has no COLLAR binding');
     try { return await handleCompat(request, env, ctx); } catch (err) { return collarDown(err); }
   }
 
@@ -113,7 +113,7 @@ export async function handle(request, env, ctx, { apiImpl = api } = {}) {
   if (slow) return slow;
   const fail = await prepare(env);
   if (fail) return fail;
-  if (!env.COLLAR) return error(503, 'not_set_up', 'The chow Worker has no COLLAR binding');
+  if (!env.COLLAR) return error(503, 'not_set_up', 'The satchel Worker has no COLLAR binding');
   let user;
   try { user = await loadUser(env, who.email, ctx); } catch (err) { return collarDown(err); }
   if (!user) return error(403, 'not_invited', `${who.email} hasn't been invited to Satchel (or is paused). Ask Adrian to add you.`);
@@ -129,7 +129,7 @@ async function handleApp(request, env, ctx, url, apiImpl) {
   if (!m || m[1].startsWith('/v1/devices') || m[1].startsWith('/v1/tokens') || m[1].includes('/members') || m[1].startsWith('/v1/import')) return error(404, 'not_found', 'Not found');
   const fail = await prepare(env);
   if (fail) return fail;
-  if (!env.COLLAR) return error(503, 'not_set_up', 'The chow Worker has no COLLAR binding');
+  if (!env.COLLAR) return error(503, 'not_set_up', 'The satchel Worker has no COLLAR binding');
   let device;
   let user;
   try {
