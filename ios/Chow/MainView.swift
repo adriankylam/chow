@@ -14,13 +14,13 @@ struct MainView: View {
         TabView(selection: $tab) {
             TodayView(open: open)
                 .tabItem { Label("This week", systemImage: "calendar") }.tag(Tab.today)
-            WebScreen(route: nil)
+            WebScreen(route: nil, active: tab == .trips)
                 .ignoresSafeArea(edges: .bottom)
                 .tabItem { Label("Trips", systemImage: "airplane") }.tag(Tab.trips)
-            WebScreen(route: nil)
+            WebScreen(route: nil, active: tab == .cards)
                 .ignoresSafeArea(edges: .bottom)
                 .tabItem { Label("Cards", systemImage: "wallet.pass") }.tag(Tab.cards)
-            WebScreen(route: nil)
+            WebScreen(route: nil, active: tab == .recipes)
                 .ignoresSafeArea(edges: .bottom)
                 .tabItem { Label("Recipes", systemImage: "book") }.tag(Tab.recipes)
         }
