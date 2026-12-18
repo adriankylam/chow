@@ -652,7 +652,7 @@ export async function renderMaps(main) {
     let mode = prefs.mode || 'drive';
     let when = 'now';
     let vias = [];
-    const opt = { avoid: prefs.avoid || [], prefer: prefs.prefer || '', only: prefs.only || [] };
+    const opt = { avoid: prefs.avoid || ['tolls'], prefer: prefs.prefer || '', only: prefs.only || [] };
     from = from || here || home() || null;
     const fromBtn = h('button', { type: 'button', class: 'ch-mfield' });
     const toBtn = h('button', { type: 'button', class: 'ch-mfield' });
@@ -712,11 +712,19 @@ export async function renderMaps(main) {
           const res = await api('POST', '/api/v1/travel/places/along', { q: term, polyline: r.polyline });
           markers.filter((m) => m._along).forEach((m) => m.remove());
           markers = markers.filter((m) => !m._along);
-          res.places.forEach((p) => { const m = pin(p, 'result', () => openPlace(p)); if (m) m._along = true; });
-          alongList.replaceChildren(...(res.places.length ? res.places.map((p) => row(p, ic, () => openPlace(p))) : [h('p', { class: 'muted small' }, `No ${label.toLowerCase()} found along this route.`)]));
+          res.places.forEach((p) => { const m = pin(p, 'result', () => addVia(p)); if (m) m._along = true; });
+          alongList.replaceChildren(...(res.places.length ? res.places.map((p) => row(p, ic, () => addVia(p), h('span', { class: 'ch-mchip small' }, icon('plus'), 'Add stop'))) : [h('p', { class: 'muted small' }, `No ${label.toLowerCase()} found along this route.`)]));
         } catch (e) { fail(e); }
       } }, icon(ic), label))), (alongList = h('div')));
     let alongList = null;
+    // A place along the way becomes a stop (before the destination), and the route is worked out again.
+    const addVia = (p) => {
+      if (mode === 'transit') { toast('Stops on the way work for car, walking and cycling.'); return; }
+      if (vias.length >= 8) { toast('Up to 8 stops on the way.'); return; }
+      vias.push({ name: p.name, address: p.address || '', lat: p.lat, lng: p.lng });
+      drawVias(); run();
+      toast(`${p.name} added as a stop`);
+    };
 
     async function run() {
       if (!from && !here) from = await whereAmI(false);
