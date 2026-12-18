@@ -8,7 +8,7 @@ struct ChowApp: App {
         WindowGroup {
             RootView()
                 .environmentObject(session)
-                .onOpenURL { session.open(url: $0) }
+                .onOpenURL { url in if !MapsRouter.shared.handle(url) { session.open(url: url) } }
         }
     }
 }

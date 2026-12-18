@@ -6,6 +6,7 @@ struct MainView: View {
     @EnvironmentObject private var session: Session
     @StateObject private var store = Store()
     @State private var tab = Tab.today
+    @ObservedObject private var router = MapsRouter.shared
     @State private var routes: [Tab: String] = [.trips: "#/trips", .cards: "#/cards", .recipes: "#/meals"]
 
     enum Tab: Hashable { case today, trips, maps, cards, recipes }
@@ -27,7 +28,14 @@ struct MainView: View {
                 .tabItem { Label("Meals", systemImage: "fork.knife") }.tag(Tab.recipes)
         }
         .environmentObject(store)
-        .task { await store.refresh(session: session) }
+        .task {
+            // The device link, for the widgets (they call Satchel with it).
+            if let link = session.link { SharedBox.update { $0.server = link.server; $0.token = link.token } }
+            if router.action != nil { tab = .maps }
+            await store.refresh(session: session)
+        }
+        // Siri, a widget or a chow://maps link: the Maps tab does the rest.
+        .onChange(of: router.action) { _, a in if a != nil { tab = .maps } }
         .onChange(of: tab) { old, now in
             // The three web tabs share one web view: keep each tab's place.
             if routes[old] != nil, let here = WebHost.shared.currentRoute { routes[old] = here }

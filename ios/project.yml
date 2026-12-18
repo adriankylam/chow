@@ -17,6 +17,7 @@ targets:
     platform: iOS
     sources:
       - path: Chow
+      - path: Shared
       - path: Web            # the web app, copied in by scripts/bundle-web.sh
         type: folder
         buildPhase: resources
@@ -27,19 +28,57 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: Satchel
-        INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: "Satchel shows where you are on the map and gives walking and driving directions from here."
+        INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: "Satchel shows where you are on the map, gives directions from here, keeps navigating while the screen is off, and shares your location only when you ask it to."
+        INFOPLIST_KEY_NSSupportsLiveActivities: YES
         INFOPLIST_KEY_NSFaceIDUsageDescription: "Satchel uses Face ID before showing a card's PIN or password."
         INFOPLIST_KEY_NSCameraUsageDescription: "Satchel uses the camera to scan the link code shown in Settings on the web, and the barcodes on your cards."
         INFOPLIST_KEY_NSPhotoLibraryUsageDescription: "Satchel lets you add photos of your dishes to recipes."
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
         INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
+    dependencies:
+      - target: SatchelWidget
+    entitlements:
+      path: Chow/Chow.entitlements
+      properties:
+        # The app's own group first, so Cards and the device link stay where they were; the
+        # shared group is what the widgets can read.
+        keychain-access-groups: ["$(AppIdentifierPrefix)com.adrianlam.chow", "$(AppIdentifierPrefix)com.adrianlam.chow.shared"]
     info:
       path: Chow/Info.plist
       properties:
+        # Navigation keeps going with the screen off (turn-by-turn voice, Live Activity, sharing
+        # your arrival time). Only while navigating or sharing: the app stops asking otherwise.
+        UIBackgroundModes: [location]
         CFBundleURLTypes:
           - CFBundleURLName: com.adrianlam.chow.pair
             CFBundleURLSchemes: [chow]
+  # Home Screen and Lock Screen widgets (travel time, next departure) and the navigation
+  # Live Activity.
+  SatchelWidget:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: SatchelWidget
+      - path: Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.adrianlam.chow.widget
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Satchel
+        SKIP_INSTALL: YES
+    entitlements:
+      path: SatchelWidget/SatchelWidget.entitlements
+      properties:
+        keychain-access-groups: ["$(AppIdentifierPrefix)com.adrianlam.chow.shared"]
+    info:
+      path: SatchelWidget/Info.plist
+      properties:
+        NSWidgetWantsLocation: true
+        NSLocationWhenInUseUsageDescription: "The Travel time widget works out the drive from where you are."
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
   ChowTests:
     type: bundle.unit-test
     platform: iOS

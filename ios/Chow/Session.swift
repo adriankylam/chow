@@ -102,6 +102,7 @@ final class Session: ObservableObject {
     /// Forgets the link on this device. Recipes stay on the server; the copies here are cleared.
     func signOut(reason: String? = nil) {
         Keychain.delete()
+        SharedBox.clear()
         WebHost.shared.reset()
         notice = reason
         link = nil
