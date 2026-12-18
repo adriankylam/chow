@@ -16,14 +16,22 @@ It is also the household's planner for the less-everyday things:
   attached files; routes and times between stops (Google Routes, transit included) with live
   PTV departures for Victorian stations; weather, exchange rate and public holidays for the
   destination; read-only share links (`/share/trip/#token`) with a calendar feed.
-- **Flights** (`#/flights`): a log of every flight with a route map (great-circle lines on the
-  same MapLibre + OpenFreeMap map as Maps, flat or globe), stats per year (distance, time in the
-  air, airports, countries, airlines, top routes, longest flight) and a list by year. Import
-  from [AirTrail](https://github.com/johanohly/AirTrail) (its JSON export, every version; the
-  same flight is never added twice) and export a file AirTrail can import. Airports come from
-  `public/assets/airports.v1.json` (about 8,000 airports with IATA codes, from
-  [mwgg/Airports](https://github.com/mwgg/Airports), MIT License), loaded on that page only.
-  Stored in D1 `flights` (migration 4), per household.
+- **Flights** (`#/flights`): a flight log with AirTrail's feature set. Map of routes (or the
+  real flight tracks) on the same MapLibre + OpenFreeMap map as Maps, flat or globe; filters
+  (upcoming / past, year, person, search); full details per flight (gate and runway times,
+  scheduled and actual, terminals and gates, delays, passengers with seat, class and reason,
+  booking reference, aircraft and registration, custom fields, a Planespotters photo and live
+  airport weather). Flight number search (adsbdb, or AeroDataBox by date with the optional
+  `AERODATABOX_KEY` secret). Tracks from GPX, KML, CSV or readsb traces (kept in R2), with
+  takeoff and landing times read from them. Statistics, a visited-countries map (lived,
+  visited, layover, wishlist; Natural Earth shapes in `public/assets/countries.v1.json`),
+  custom fields, public share pages (`/share/flights/#token`, only the details switched on),
+  a calendar feed with reminders, duplicate finder, and import from AirTrail, Flightradar24,
+  App in the Air, JetLog, TripIt, Flighty, byAir, JetLovers, OpenFlights, LogMyTrip and Miles &
+  More (parsed in the browser, never added twice); export as AirTrail JSON, CSV or .ics.
+  Airports come from `public/assets/airports.v1.json` (about 8,000 airports with IATA codes,
+  from [mwgg/Airports](https://github.com/mwgg/Airports), MIT). Stored in D1 (migration 4:
+  `flights`, `flight_fields`, `flight_shares`, `visited_countries`), per household.
 - **Cards** (`#/cards`, **iPhone app only**): loyalty, membership and library cards with a big
   barcode for the checkout (Code 128, EAN-13 and QR drawn on the page, so it works offline),
   logos found from the shop's website, and **Add to Apple Wallet**. The cards are kept only in

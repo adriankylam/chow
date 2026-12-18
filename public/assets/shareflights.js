@@ -67,6 +67,8 @@ async function drawMap(el, flights, set) {
   }
   const colour = getComputedStyle(document.documentElement).getPropertyValue('--sec-trips').trim() || '#0e7490';
   const coords = routeLayers(m, flights, { colour, dark, tracks });
-  if (m.loaded()) fitPoints(m, coords); else m.once('load', () => fitPoints(m, coords));
+  const fit = () => { m.resize(); fitPoints(m, coords); };
+  if (m.loaded()) fit(); else m.once('load', fit);
+  setTimeout(fit, 400);
 }
 load();

@@ -107,7 +107,7 @@ test('import: TripIt calendar and App in the Air', () => {
   assert.equal(r.flights[0].departs, '2025-01-10T04:30:00.000Z');
   assert.equal(r.flights[0].to.iata, 'LHR');
 
-  const aita = 'Ownership.MINE;Trip to Singapore\nflights:\nECONOMY;14A;x;QF;35;z;MEL;SIN;2024-02-01T11:00:00;2024-02-01T19:00:00;a;b;\nhotels:\nOwnership.FOLLOWED;Friend\nflights:\nECONOMY;;x;SQ;218;z;SIN;MEL;2024-02-03T11:00:00;2024-02-03T18:00:00;a;b;\nhotels:\n';
+  const aita = 'Ownership.MINE;Trip to Singapore\nflights:\nECONOMY;14A;x;QF;35;z;MEL;SIN;2024-02-01T11:00:00;2024-02-01T19:00:00;2024-02-01T22:00:00;2024-02-02T03:00:00;\nhotels:\nOwnership.FOLLOWED;Friend\nflights:\nECONOMY;;x;SQ;218;z;SIN;MEL;2024-02-03T11:00:00;2024-02-03T18:00:00;2024-02-03T19:00:00;2024-02-04T06:00:00;\nhotels:\n';
   r = parse('data.txt', aita, { mineOnly: true });
   assert.equal(r.p, 'aita');
   assert.equal(r.flights.length, 1);
@@ -267,6 +267,7 @@ test('visited countries: per person, fill without overwriting', async () => {
   await api('PUT', '/api/v1/visited-countries', { countries: [{ code: 'JP', status: 'visited' }, { code: 'NZ', status: 'visited' }], keep: true });
   let list = (await api('GET', '/api/v1/visited-countries')).data.countries;
   assert.deepEqual(list.map((c) => [c.code, c.status]), [['JP', 'lived'], ['NZ', 'visited']]);
+  await api('POST', '/api/v1/households/home/members', { email: 'sam@example.com', role: 'cook', name: 'Sam' });
   const other = client(env, 'sam@example.com');
   assert.equal((await other('GET', '/api/v1/visited-countries')).data.countries.length, 0);
   await api('DELETE', '/api/v1/visited-countries/nz');

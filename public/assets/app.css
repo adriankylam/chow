@@ -873,7 +873,7 @@ button.ch-fl-bar:hover .ch-fl-bar-k { color: var(--mini-accent); }
 .ch-fl-crow > span:first-child { flex: 1; }
 .ch-fl-cnote { flex-basis: 100%; }
 .ch-fl-cmap { height: 440px; }
-.ch-fl-settings { display: grid; gap: 12px; }
+.ch-fl-settings { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .ch-fl-set { margin: 0; }
 .ch-fl-set h2 { margin: 0 0 4px; font-size: 17px; }
 .ch-fl-set h3 { margin: 10px 0 4px; font-size: 14px; }

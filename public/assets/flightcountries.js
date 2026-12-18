@@ -24,6 +24,7 @@ export async function renderCountries(main) {
     mine = new Map(r.countries.map((c) => [c.code, c]));
   } catch (e) { body.replaceChildren(h('p', { class: 'muted' }, e.message)); return; }
   const names = new Map(geo.features.map((f) => [f.properties.code, f.properties]));
+  const nameOf = (cc) => (names.get(cc) || {}).name || cc;
   let map = null;
   draw();
   if (!mine.size && !(await kvGet('flights:countries-welcome'))) welcome();
@@ -56,7 +57,6 @@ export async function renderCountries(main) {
           c.note ? h('span', { class: 'muted small ch-fl-cnote' }, c.note) : null)))))) : h('p', { class: 'muted' }, 'No countries yet.'));
     drawMap(mapEl).catch((e) => mapEl.replaceChildren(h('p', { class: 'muted ch-map-err' }, `The map couldn't load: ${e.message}`)));
   }
-  const nameOf = (cc) => (names.get(cc) || {}).name || cc;
 
   async function drawMap(el) {
     if (map) { try { map.remove(); } catch { /* gone */ } map = null; }
