@@ -91,14 +91,50 @@ export async function placeSearch(env, q, near) {
   if (near) b.locationBias = { circle: { center: { latitude: near.lat, longitude: near.lng }, radius: 30000 } };
   const d = await getJSON('https://places.googleapis.com/v1/places:searchText', {
     method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-goog-api-key': env.GOOGLE_MAPS_KEY, 'x-goog-fieldmask': 'places.id,places.displayName,places.formattedAddress,places.location,places.addressComponents' },
+    headers: { 'content-type': 'application/json', 'x-goog-api-key': env.GOOGLE_MAPS_KEY, 'x-goog-fieldmask': 'places.id,places.displayName,places.formattedAddress,places.location,places.addressComponents,places.primaryTypeDisplayName' },
     body: JSON.stringify(b),
   });
   return (d && d.places || []).map((p) => ({
     id: p.id, name: (p.displayName && p.displayName.text) || '', address: p.formattedAddress || '',
     lat: p.location && p.location.latitude, lng: p.location && p.location.longitude,
     country: ((p.addressComponents || []).find((c) => (c.types || []).includes('country')) || {}).shortText || '',
+    type: (p.primaryTypeDisplayName && p.primaryTypeDisplayName.text) || '',
   }));
+}
+
+// One place's card: rating, hours, phone, website and up to 4 photos (Google's Enterprise
+// fields; asked only when a place is opened, cached for a day).
+const DETAIL_FIELDS = 'id,displayName,formattedAddress,location,primaryTypeDisplayName,rating,userRatingCount,priceLevel,currentOpeningHours.openNow,regularOpeningHours.weekdayDescriptions,nationalPhoneNumber,internationalPhoneNumber,websiteUri,googleMapsUri,photos.name,photos.authorAttributions';
+export async function placeDetails(env, id) {
+  const p = await getJSON(`https://places.googleapis.com/v1/places/${encodeURIComponent(id)}?languageCode=en`, {
+    headers: { 'x-goog-api-key': env.GOOGLE_MAPS_KEY, 'x-goog-fieldmask': DETAIL_FIELDS },
+  });
+  const price = { PRICE_LEVEL_FREE: 'Free', PRICE_LEVEL_INEXPENSIVE: '$', PRICE_LEVEL_MODERATE: '$$', PRICE_LEVEL_EXPENSIVE: '$$$', PRICE_LEVEL_VERY_EXPENSIVE: '$$$$' }[p.priceLevel] || '';
+  return {
+    id: p.id, name: (p.displayName && p.displayName.text) || '', address: p.formattedAddress || '',
+    lat: p.location && p.location.latitude, lng: p.location && p.location.longitude,
+    type: (p.primaryTypeDisplayName && p.primaryTypeDisplayName.text) || '', rating: p.rating || null, ratings: p.userRatingCount || 0, price,
+    openNow: p.currentOpeningHours ? !!p.currentOpeningHours.openNow : null,
+    hours: (p.regularOpeningHours && p.regularOpeningHours.weekdayDescriptions) || [],
+    phone: p.nationalPhoneNumber || p.internationalPhoneNumber || '', website: p.websiteUri || '', google: p.googleMapsUri || '',
+    photos: (p.photos || []).slice(0, 4).map((ph) => ({ name: ph.name, by: ((ph.authorAttributions || [])[0] || {}).displayName || '' })),
+  };
+}
+
+// Satellite tiles (Google Map Tiles API). The session token lasts about two weeks; it is kept
+// in the edge cache and renewed when Google says it has expired.
+async function tileSession(env, req, ctx, fresh = false) {
+  const cache = globalThis.caches && globalThis.caches.default;
+  const key = new Request(`${new URL(req.url).origin}/__tile-session/satellite`);
+  if (cache && !fresh) { const hit = await cache.match(key); if (hit) return (await hit.json()).session; }
+  const d = await getJSON(`https://tile.googleapis.com/v1/createSession?key=${encodeURIComponent(env.GOOGLE_MAPS_KEY)}`, {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mapType: 'satellite', language: 'en-AU', region: 'AU' }),
+  });
+  if (cache && d.session) {
+    const put = cache.put(key, new Response(JSON.stringify({ session: d.session }), { headers: { 'cache-control': 'public, max-age=86400' } }));
+    if (ctx && ctx.waitUntil) ctx.waitUntil(put); else await put;
+  }
+  return d.session;
 }
 
 const MODES = { transit: 'TRANSIT', drive: 'DRIVE', walk: 'WALK', bike: 'BICYCLE' };
@@ -116,7 +152,7 @@ export async function routes(env, { from, to, mode = 'transit', at, arrive = fal
   if (at && travelMode === 'DRIVE' && !arrive && Date.parse(at) > Date.now()) { b.departureTime = new Date(at).toISOString(); b.routingPreference = 'TRAFFIC_AWARE'; }
   const d = await getJSON('https://routes.googleapis.com/directions/v2:computeRoutes', {
     method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-goog-api-key': env.GOOGLE_MAPS_KEY, 'x-goog-fieldmask': 'routes.duration,routes.distanceMeters,routes.legs.steps.travelMode,routes.legs.steps.staticDuration,routes.legs.steps.distanceMeters,routes.legs.steps.transitDetails' },
+    headers: { 'content-type': 'application/json', 'x-goog-api-key': env.GOOGLE_MAPS_KEY, 'x-goog-fieldmask': 'routes.duration,routes.distanceMeters,routes.polyline.encodedPolyline,routes.legs.steps.travelMode,routes.legs.steps.staticDuration,routes.legs.steps.distanceMeters,routes.legs.steps.transitDetails,routes.legs.steps.navigationInstruction' },
     body: JSON.stringify(b),
   });
   return (d && d.routes || []).slice(0, 3).map((r) => outRoute(r, travelMode));
@@ -124,8 +160,11 @@ export async function routes(env, { from, to, mode = 'transit', at, arrive = fal
 
 export function outRoute(r, travelMode) {
   const steps = [];
+  const turns = [];
   for (const leg of r.legs || []) {
     for (const s of leg.steps || []) {
+      const ni = s.navigationInstruction;
+      if (!s.transitDetails && ni && ni.instructions) turns.push({ text: String(ni.instructions).slice(0, 200), maneuver: ni.maneuver || '', meters: s.distanceMeters || 0 });
       const t = s.transitDetails;
       if (t) {
         const line = t.transitLine || {};
@@ -155,7 +194,7 @@ export function outRoute(r, travelMode) {
   for (const s of steps) if (s.seconds != null) { s.minutes = Math.max(1, Math.round(s.seconds / 60)); delete s.seconds; }
   const firstTransit = steps.find((s) => s.mode === 'transit');
   const lastTransit = [...steps].reverse().find((s) => s.mode === 'transit');
-  return { minutes: Math.round(secs(r.duration) / 60), meters: r.distanceMeters || 0, steps, leaves: firstTransit ? firstTransit.fromAt : null, arrives: lastTransit ? lastTransit.toAt : null, tz: firstTransit ? firstTransit.tz : null };
+  return { minutes: Math.round(secs(r.duration) / 60), meters: r.distanceMeters || 0, steps, turns: turns.slice(0, 80), polyline: (r.polyline && r.polyline.encodedPolyline) || null, leaves: firstTransit ? firstTransit.fromAt : null, arrives: lastTransit ? lastTransit.toAt : null, tz: firstTransit ? firstTransit.tz : null };
 }
 
 // A static map with numbered pins (and a line through them), as an image from Satchel.
@@ -216,6 +255,44 @@ export const travelRoutes = {
       try { return await cached(req, ctx, 7 * 86400, async () => json({ places: await placeSearch(env, q, near), source: 'google' }), { key: url.toString() }); } catch (e) { return bad(e, 'Google Places'); }
     }
     try { return await cached(req, ctx, 30 * 86400, async () => json({ places: await geocode(q), source: 'open-meteo' }), { key: `${url.origin}${url.pathname}?city=${encodeURIComponent(q)}` }); } catch (e) { return bad(e, 'Open-Meteo'); }
+  },
+  'GET /api/v1/travel/place': async (req, env, ctx, p, url) => {
+    if (!env.GOOGLE_MAPS_KEY) return noKey();
+    const paused = await mapsPaused(env);
+    if (paused) return paused;
+    const id = clean(url.searchParams.get('id'), 300);
+    if (!/^[\w-]+$/.test(id)) return error(400, 'bad_request', 'Give a place id');
+    try { return await cached(req, ctx, 86400, async () => json({ place: await placeDetails(env, id) }), { key: url.toString() }); } catch (e) { return bad(e, 'Google Places'); }
+  },
+  // name=places/<id>/photos/<ref> -> the picture, through Satchel (the page only loads its own pictures).
+  'GET /api/v1/travel/photo': async (req, env, ctx, p, url) => {
+    if (!env.GOOGLE_MAPS_KEY) return noKey();
+    const paused = await mapsPaused(env);
+    if (paused) return paused;
+    const name = String(url.searchParams.get('name') || '');
+    if (!/^places\/[\w-]+\/photos\/[\w-]+$/.test(name)) return error(400, 'bad_request', 'Give a photo name');
+    const w = Math.min(1200, Math.max(100, num(url.searchParams.get('w')) || 800));
+    return cached(req, ctx, 86400, async () => {
+      const m = await getJSON(`https://places.googleapis.com/v1/${name}/media?maxWidthPx=${w}&skipHttpRedirect=true&key=${encodeURIComponent(env.GOOGLE_MAPS_KEY)}`);
+      const res = await fetch(m.photoUri, { headers: { 'user-agent': UA } });
+      if (!res.ok) return error(502, 'upstream', `Google photo said ${res.status}`);
+      return new Response(res.body, { headers: { 'content-type': res.headers.get('content-type') || 'image/jpeg', 'cache-control': 'private, max-age=86400', 'x-content-type-options': 'nosniff' } });
+    }, { key: url.toString() });
+  },
+  'GET /api/v1/travel/tiles/satellite/:z/:x/:y': async (req, env, ctx, { z, x, y }) => {
+    if (!env.GOOGLE_MAPS_KEY) return noKey();
+    const paused = await mapsPaused(env);
+    if (paused) return paused;
+    if (![z, x, y].every((v) => /^\d{1,8}$/.test(v)) || Number(z) > 22) return error(400, 'bad_request', 'Bad tile');
+    return cached(req, ctx, 7 * 86400, async () => {
+      for (const fresh of [false, true]) {
+        const session = await tileSession(env, req, ctx, fresh);
+        const res = await fetch(`https://tile.googleapis.com/v1/2dtiles/${z}/${x}/${y}?session=${encodeURIComponent(session)}&key=${encodeURIComponent(env.GOOGLE_MAPS_KEY)}`, { headers: { 'user-agent': UA } });
+        if (res.ok) return new Response(res.body, { headers: { 'content-type': res.headers.get('content-type') || 'image/jpeg', 'cache-control': 'private, max-age=604800', 'x-content-type-options': 'nosniff' } });
+        if (res.status !== 400 && res.status !== 401) return error(502, 'upstream', `Google tiles said ${res.status}`);
+      }
+      return error(502, 'upstream', 'Google tiles refused the session (is the Map Tiles API on for this key?)');
+    }, { key: new URL(req.url).toString() });
   },
   'GET /api/v1/travel/weather': async (req, env, ctx, p, url) => {
     const at = latLng(url.searchParams.get('at'));
