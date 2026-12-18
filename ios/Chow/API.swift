@@ -33,6 +33,21 @@ struct Me: Decodable {
 }
 
 /// GET /today: planned meals for the days ahead.
+/// The trips list, just enough for Today's next-trip card.
+struct TripsPage: Decodable {
+    struct Place: Decodable { let name: String?; let country: String? }
+    struct Trip: Decodable, Identifiable {
+        let id: String
+        let name: String
+        let place: Place?
+        let start: String?
+        let end: String?
+        let items: Int?
+        let packed: Int?
+    }
+    let trips: [Trip]
+}
+
 struct MealsAhead: Decodable {
     struct Household: Decodable { let id: String; let name: String }
     struct Meal: Decodable, Identifiable, Hashable {
@@ -156,6 +171,11 @@ struct APIClient {
         var q = [URLQueryItem(name: "days", value: String(days))]
         if let household { q.append(URLQueryItem(name: "household", value: household)) }
         return try JSONDecoder().decode(MealsAhead.self, from: try await request("GET", "today", query: q))
+    }
+
+    func trips(household: String?) async throws -> TripsPage {
+        let q = household.map { [URLQueryItem(name: "household", value: $0)] } ?? []
+        return try JSONDecoder().decode(TripsPage.self, from: try await request("GET", "trips", query: q))
     }
 
     func lists(household: String?) async throws -> ListsPage {

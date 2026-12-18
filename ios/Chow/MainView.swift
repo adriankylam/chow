@@ -1,19 +1,19 @@
 import SwiftUI
 
-/// The app after linking: This week is native (shopping lists live in Dogear); Trips, Cards and Recipes are the
+/// The app after linking: Today is native (next trip + the week's meals); Trips, Cards and Meals are the
 /// web app (one shared web view), each tab remembering where it was.
 struct MainView: View {
     @EnvironmentObject private var session: Session
     @StateObject private var store = Store()
     @State private var tab = Tab.today
-    @State private var routes: [Tab: String] = [.trips: "#/trips", .cards: "#/cards", .recipes: "#/"]
+    @State private var routes: [Tab: String] = [.trips: "#/trips", .cards: "#/cards", .recipes: "#/meals"]
 
     enum Tab: Hashable { case today, trips, cards, recipes }
 
     var body: some View {
         TabView(selection: $tab) {
             TodayView(open: open)
-                .tabItem { Label("This week", systemImage: "calendar") }.tag(Tab.today)
+                .tabItem { Label("Today", systemImage: "sun.max") }.tag(Tab.today)
             WebScreen(route: nil, active: tab == .trips)
                 .ignoresSafeArea(edges: .bottom)
                 .tabItem { Label("Trips", systemImage: "airplane") }.tag(Tab.trips)
@@ -22,7 +22,7 @@ struct MainView: View {
                 .tabItem { Label("Cards", systemImage: "wallet.pass") }.tag(Tab.cards)
             WebScreen(route: nil, active: tab == .recipes)
                 .ignoresSafeArea(edges: .bottom)
-                .tabItem { Label("Recipes", systemImage: "book") }.tag(Tab.recipes)
+                .tabItem { Label("Meals", systemImage: "fork.knife") }.tag(Tab.recipes)
         }
         .environmentObject(store)
         .task { await store.refresh(session: session) }
@@ -31,7 +31,7 @@ struct MainView: View {
             if routes[old] != nil, let here = WebHost.shared.currentRoute { routes[old] = here }
             if let route = routes[now] { WebHost.shared.show(route: route) }
             // Back from the web app: the plan or list may have changed there.
-            if now == .today { Task { await store.loadMeals(session: session) } }
+            if now == .today { Task { await store.loadMeals(session: session); await store.loadTrips(session: session) } }
         }
         .onChange(of: session.openRoute) { _, route in
             if let route { open(String(route.drop { $0 == "#" || $0 == "/" })); session.openRoute = nil }
