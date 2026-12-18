@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The app after linking: This week and Shopping are native; Trips, Cards and Recipes are the
+/// The app after linking: This week is native (shopping lists live in Dogear); Trips, Cards and Recipes are the
 /// web app (one shared web view), each tab remembering where it was.
 struct MainView: View {
     @EnvironmentObject private var session: Session
@@ -8,14 +8,12 @@ struct MainView: View {
     @State private var tab = Tab.today
     @State private var routes: [Tab: String] = [.trips: "#/trips", .cards: "#/cards", .recipes: "#/"]
 
-    enum Tab: Hashable { case today, shopping, trips, cards, recipes }
+    enum Tab: Hashable { case today, trips, cards, recipes }
 
     var body: some View {
         TabView(selection: $tab) {
             TodayView(open: open)
                 .tabItem { Label("This week", systemImage: "calendar") }.tag(Tab.today)
-            ShoppingView()
-                .tabItem { Label("Shopping", systemImage: "cart") }.tag(Tab.shopping)
             WebScreen(route: nil)
                 .ignoresSafeArea(edges: .bottom)
                 .tabItem { Label("Trips", systemImage: "airplane") }.tag(Tab.trips)
@@ -34,7 +32,6 @@ struct MainView: View {
             if let route = routes[now] { WebHost.shared.show(route: route) }
             // Back from the web app: the plan or list may have changed there.
             if now == .today { Task { await store.loadMeals(session: session) } }
-            if now == .shopping { Task { await store.loadList(session: session) } }
         }
         .onChange(of: session.openRoute) { _, route in
             if let route { open(String(route.drop { $0 == "#" || $0 == "/" })); session.openRoute = nil }

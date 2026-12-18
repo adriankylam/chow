@@ -14,8 +14,6 @@ const ROUTES = [
   [/^\/new(?:\/(\w+))?$/, () => import('./create.js').then((m) => m.renderCreate), (m) => ({ tab: m[1] || 'url' })],
   [/^\/plan(?:\/(\d{4}-\d{2}-\d{2}))?$/, () => import('./plan.js').then((m) => m.renderPlan), (m) => ({ day: m[1] })],
   [/^\/plan\/rules$/, () => import('./plan.js').then((m) => m.renderRules), () => ({})],
-  [/^\/lists$/, () => import('./lists.js').then((m) => m.renderLists), () => ({})],
-  [/^\/lists\/([^/]+)$/, () => import('./lists.js').then((m) => m.renderList), (m) => ({ id: m[1] })],
   [/^\/cookbooks$/, () => import('./books.js').then((m) => m.renderCookbooks), () => ({})],
   [/^\/c\/([^/]+)$/, () => import('./books.js').then((m) => m.renderCookbook), (m) => ({ id: m[1] })],
   [/^\/sources$/, () => import('./sourcespage.js').then((m) => m.renderSources), () => ({})],
@@ -39,7 +37,6 @@ const NAV = [
   ['Recipes', '#/', 'book'],
   ['Favourites', '#/favourites', 'heart'],
   ['Meal planner', '#/plan', 'calendar'],
-  ['Shopping lists', '#/lists', 'cart'],
   ['Cookbooks', '#/cookbooks', 'list'],
   ['Sources', '#/sources', 'globe'],
   ['What can I make?', '#/finder', 'fridge'],
@@ -171,7 +168,6 @@ async function boot() {
     if ((e.key === 'k' && e.ctrlKey) || (e.key === '/' && !e.ctrlKey)) { e.preventDefault(); document.querySelector('[data-act="find"]').click(); }
     else if (e.key === 'n' && !e.ctrlKey && canAny('editor')) { e.preventDefault(); go('#/new'); }
     else if (e.key === 'p' && !e.ctrlKey) { e.preventDefault(); go('#/plan'); }
-    else if (e.key === 'l' && !e.ctrlKey) { e.preventDefault(); go('#/lists'); }
     else if (e.key === 't' && !e.ctrlKey) { e.preventDefault(); go('#/trips'); }
     else if (e.key === 'c' && !e.ctrlKey && IN_APP) { e.preventDefault(); go('#/cards'); }
   });

@@ -118,7 +118,7 @@ export async function renderPlan(main, { day }) {
       let list = v.list;
       if (!list) list = (await api('POST', '/api/v1/lists', { household: state.household, name: `Week of ${dayName(v.from, { day: 'numeric', month: 'short' })}` })).list.id;
       const r = await api('POST', `/api/v1/lists/${list}/plan`, { from: v.from, to: v.to });
-      toast(`Added ${r.added} recipe${r.added === 1 ? '' : 's'}`, { action: 'Open list', onAction: () => go(`#/lists/${list}`) });
+      toast(`Added ${r.added} recipe${r.added === 1 ? '' : 's'}. The list is in Dogear's Shopping tab.`);
     } catch (e) { fail(e); }
   };
   main.replaceChildren(...page('Meal planner', h('div', { class: 'ch-page wide' },

@@ -49,7 +49,7 @@ export async function addToListDialog(r, scale = 1) {
     if (!list) list = (await api('POST', '/api/v1/lists', { household: hhId, name: 'Shopping list' })).list.id;
     await api('POST', `/api/v1/lists/${list}/recipes`, { recipe: r.id, scale: v.scale });
     savePrefs({ list });
-    toast('Added to the list', { action: 'Open', onAction: () => go(`#/lists/${list}`) });
+    toast("Added. The list is in Dogear's Shopping tab.");
   } catch (e) { fail(e); }
 }
 

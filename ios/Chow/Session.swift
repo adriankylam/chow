@@ -52,8 +52,16 @@ enum Keychain {
             kSecMatchLimit as String: kSecMatchLimitOne,
         ]
         var out: AnyObject?
-        guard SecItemCopyMatching(query as CFDictionary, &out) == errSecSuccess, let data = out as? Data else { return nil }
-        return try? JSONDecoder().decode(PairLink.self, from: data)
+        guard SecItemCopyMatching(query as CFDictionary, &out) == errSecSuccess, let data = out as? Data,
+              let link = try? JSONDecoder().decode(PairLink.self, from: data) else { return nil }
+        // Chow became Satchel on 18 Dec 2026 and chow.adrianlam.com was retired: move old links
+        // to the new address (same server, so the device token still works).
+        if link.server.host == "chow.adrianlam.com", let moved = URL(string: "https://satchel.adrianlam.com") {
+            let fixed = PairLink(server: moved, token: link.token, name: link.name)
+            save(fixed)
+            return fixed
+        }
+        return link
     }
 
     static func delete() {
