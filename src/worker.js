@@ -9,6 +9,7 @@
 import { error } from './lib/http.js';
 import { ensureSchema } from './db.js';
 import { makeApi, publicApi } from './api.js';
+import { handleEmail } from './mailin.js';
 import { signedIn, loadUser, cleanEmail, CollarUnavailable } from './roles.js';
 import { isCompatPath, handleCompat } from './compat.js';
 import { recordTime } from './lib/timespent.js';
@@ -153,4 +154,6 @@ async function handleApp(request, env, ctx, url, apiImpl) {
 
 export default {
   fetch: (request, env, ctx) => handle(request, env, ctx),
+  // Email in: forwarded booking confirmations (see mailin.js). Needs an Email Routing rule.
+  email: async (message, env) => { if (!(await prepare(env))) await handleEmail(message, env); else message.setReject('Satchel is not ready'); },
 };
