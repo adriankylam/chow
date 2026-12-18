@@ -151,10 +151,9 @@ async function newTrip() {
   const ok = await dialog('Plan a trip', h('div', { class: 'ch-nt' },
     where,
     section('calendar', 'When', h('div', { class: 'ch-nt-dates' }, h('label', { class: 'field' }, 'Leave', start), h('label', { class: 'field' }, 'Come home', end)), nights),
-    section('users2', 'Who and what',
+    section('plane', 'Trip',
       h('label', { class: 'field' }, 'Trip name', name),
-      h('label', { class: 'field' }, 'Who\'s going', people),
-      h('label', { class: 'ch-nt-switch' }, h('span', null, h('b', null, 'Going overseas'), h('span', { class: 'muted small' }, 'Adds passport, insurance, adapters and cash')), overseas)),
+      h('label', { class: 'ch-nt-switch' }, h('b', null, 'Going overseas'), overseas)),
     section('sun', 'What you\'ll do', acts),
     section('bag', 'Packing list', h('label', { class: 'field' }, 'Start from', tpl), h('p', { class: 'muted small' }, 'Satchel adds things for the weather forecast (or last year\'s weather for later trips), the nights and what you\'ll do.'))),
   [{ label: 'Cancel', value: null }, { label: 'Make the trip', primary: true, value: true }], { wide: true, cls: 'ch-nt-dialog' });
@@ -180,7 +179,7 @@ async function editTripDetails(t) {
   const overseas = h('input', { type: 'checkbox', checked: t.activities.includes('overseas') });
   const ok = await dialog('Trip details', h('div', null, h('div', { class: 'field' }, 'Destination', where), h('label', { class: 'field' }, 'Trip name', name),
     h('div', { class: 'ch-grid2' }, h('label', { class: 'field' }, 'From', start), h('label', { class: 'field' }, 'To', end)),
-    h('label', { class: 'field' }, 'Who\'s going', people), h('label', { class: 'ch-inline' }, overseas, 'Going overseas'), h('div', { class: 'field' }, 'What you\'ll do', acts)),
+    h('label', { class: 'ch-inline' }, overseas, 'Going overseas'), h('div', { class: 'field' }, 'What you\'ll do', acts)),
   [{ label: 'Cancel', value: null }, { label: 'Save', primary: true, value: true }], { wide: true });
   if (!ok) return null;
   const weather = await weatherFor(place, start.value, end.value);
