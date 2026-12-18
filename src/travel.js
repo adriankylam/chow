@@ -20,6 +20,7 @@ let ENV = null;
 export function skuOf(url) {
   const u = String(url);
   if (u.includes('places:searchText')) return 'places_search';
+  if (u.includes('places:autocomplete')) return 'autocomplete';
   if (/places\.googleapis\.com\/v1\/places\/[^/?]+\/photos\//.test(u) || u.includes('/media?')) return 'place_photos';
   if (u.includes('places.googleapis.com/v1/places/')) return 'place_details';
   if (u.includes('routes.googleapis.com')) return 'routes';
@@ -130,11 +131,26 @@ export async function placeSearch(env, q, near) {
   }));
 }
 
+// Suggestions while typing (Places API (New) Autocomplete). With a session token, the typing
+// is free and only the place opened at the end is billed, as a Place Details call.
+export async function placeSuggest(env, q, near, session) {
+  const b = { input: q, languageCode: 'en' };
+  if (session) b.sessionToken = session;
+  if (near) b.locationBias = { circle: { center: { latitude: near.lat, longitude: near.lng }, radius: 30000 } };
+  const d = await getJSON('https://places.googleapis.com/v1/places:autocomplete', {
+    method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': env.GOOGLE_MAPS_KEY }, body: JSON.stringify(b),
+  });
+  return (d && d.suggestions || []).map((x) => x.placePrediction).filter(Boolean).slice(0, 6).map((p) => ({
+    id: p.placeId, name: (p.structuredFormat && p.structuredFormat.mainText && p.structuredFormat.mainText.text) || (p.text && p.text.text) || '',
+    address: (p.structuredFormat && p.structuredFormat.secondaryText && p.structuredFormat.secondaryText.text) || '',
+  }));
+}
+
 // One place's card: rating, hours, phone, website and up to 4 photos (Google's Enterprise
 // fields; asked only when a place is opened, cached for a day).
 const DETAIL_FIELDS = 'id,displayName,formattedAddress,location,primaryTypeDisplayName,rating,userRatingCount,priceLevel,currentOpeningHours.openNow,regularOpeningHours.weekdayDescriptions,nationalPhoneNumber,internationalPhoneNumber,websiteUri,googleMapsUri,photos.name,photos.authorAttributions';
-export async function placeDetails(env, id) {
-  const p = await getJSON(`https://places.googleapis.com/v1/places/${encodeURIComponent(id)}?languageCode=en`, {
+export async function placeDetails(env, id, session = '') {
+  const p = await getJSON(`https://places.googleapis.com/v1/places/${encodeURIComponent(id)}?languageCode=en${session ? `&sessionToken=${encodeURIComponent(session)}` : ''}`, {
     headers: { 'x-goog-api-key': env.GOOGLE_MAPS_KEY, 'x-goog-fieldmask': DETAIL_FIELDS },
   });
   const price = { PRICE_LEVEL_FREE: 'Free', PRICE_LEVEL_INEXPENSIVE: '$', PRICE_LEVEL_MODERATE: '$$', PRICE_LEVEL_EXPENSIVE: '$$$', PRICE_LEVEL_VERY_EXPENSIVE: '$$$$' }[p.priceLevel] || '';
@@ -290,7 +306,16 @@ const routesRaw = {
     if (paused) return paused;
     const id = clean(url.searchParams.get('id'), 300);
     if (!/^[\w-]+$/.test(id)) return error(400, 'bad_request', 'Give a place id');
-    try { return await cached(req, ctx, 86400, async () => json({ place: await placeDetails(env, id) }), { key: url.toString() }); } catch (e) { return bad(e, 'Google Places'); }
+    const session = /^[\w-]{8,64}$/.test(url.searchParams.get('session') || '') ? url.searchParams.get('session') : '';
+    try { return await cached(req, ctx, 86400, async () => json({ place: await placeDetails(env, id, session) }), { key: `${url.origin}${url.pathname}?id=${id}` }); } catch (e) { return bad(e, 'Google Places'); }
+  },
+  // Suggestions while typing in Maps search: Google with a session token, nothing without a key.
+  'GET /api/v1/travel/suggest': async (req, env, ctx, p, url) => {
+    const q = clean(url.searchParams.get('q'), 120);
+    if (q.length < 3 || !env.GOOGLE_MAPS_KEY || (await mapsPaused(env))) return json({ places: [] });
+    const session = /^[\w-]{8,64}$/.test(url.searchParams.get('session') || '') ? url.searchParams.get('session') : '';
+    const near = latLng(url.searchParams.get('near'));
+    try { return await cached(req, ctx, 86400, async () => json({ places: await placeSuggest(env, q, near, session) }), { key: `${url.origin}${url.pathname}?q=${encodeURIComponent(q.toLowerCase())}&near=${url.searchParams.get('near') || ''}` }); } catch (e) { return bad(e, 'Google Places'); }
   },
   // name=places/<id>/photos/<ref> -> the picture, through Satchel (the page only loads its own pictures).
   'GET /api/v1/travel/photo': async (req, env, ctx, p, url) => {
@@ -399,7 +424,7 @@ export function useEnv(env) { ENV = env; }
 // Monthly usage, for Kennel (ChowHome.usage). Free monthly caps per Google SKU (Essentials
 // and Pro tiers, March 2025 pricing): 10,000 each for search, routes, static maps and tiles,
 // 5,000 for place details with ratings/hours (Pro/Enterprise), 1,000 for photos.
-export const FREE_CAPS = { places_search: 5000, place_details: 1000, place_photos: 1000, routes: 10000, tiles: 100000, static_maps: 10000 };
+export const FREE_CAPS = { autocomplete: 10000, places_search: 5000, place_details: 1000, place_photos: 1000, routes: 10000, tiles: 100000, static_maps: 10000 };
 export async function usage(env, month = new Date().toISOString().slice(0, 7)) {
   const rows = (await env.DB.prepare('SELECT key, value FROM meta WHERE key LIKE ?').bind(`use:${month}:%`).all()).results;
   const used = Object.fromEntries(rows.map((r) => [r.key.split(':')[2], Number(r.value) || 0]));

@@ -9,6 +9,7 @@ struct MapsView: View {
     @EnvironmentObject private var session: Session
     @EnvironmentObject private var store: Store
     @StateObject private var here = Here()
+    @StateObject private var completer = Completer()
     @State private var camera: MapCameraPosition = .userLocation(fallback: .region(MKCoordinateRegion(
         center: CLLocationCoordinate2D(latitude: -37.7783, longitude: 145.0167), latitudinalMeters: 3000, longitudinalMeters: 3000)))
     @State private var query = ""
@@ -89,10 +90,13 @@ struct MapsView: View {
         VStack(spacing: 8) {
             HStack {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                TextField("Search places", text: $query).submitLabel(.search).onSubmit { Task { await search(query) } }
-                if !query.isEmpty { Button { query = ""; results = [] } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) } }
+                TextField("Search places", text: $query).submitLabel(.search)
+                    .onSubmit { completer.clear(); Task { await search(query) } }
+                    .onChange(of: query) { _, q in completer.update(q, near: here.location) }
+                if !query.isEmpty { Button { query = ""; results = []; completer.clear() } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) } }
             }
             .padding(12).background(.thickMaterial, in: Capsule())
+            if !suggestions.isEmpty || !completer.items.isEmpty { suggestList }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack {
                     chip("Home", "house") { if let h = saved.first(where: { $0.list == "_home" }) { open(h) } else { problem = "Set Home from a place's card." } }
@@ -104,6 +108,56 @@ struct MapsView: View {
                 }
             }
         }
+    }
+
+    /// Saved places that match what's typed, shown above Apple's suggestions.
+    private var suggestions: [SavedPlace] {
+        let q = query.trimmingCharacters(in: .whitespaces).lowercased()
+        guard q.count >= 2 else { return [] }
+        return Array(saved.filter { "\($0.name) \($0.address ?? "")".lowercased().contains(q) }.prefix(3))
+    }
+
+    private var suggestList: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(suggestions) { p in
+                suggestRow("heart.fill", p.list == "_home" ? "Home" : p.list == "_work" ? "Work" : p.name, p.address ?? "") {
+                    completer.clear(); query = p.name; open(p)
+                }
+            }
+            ForEach(completer.items.prefix(6), id: \.self) { c in
+                suggestRow("mappin", c.title, c.subtitle) { completer.clear(); query = c.title; Task { await choose(c) } }
+            }
+        }
+        .padding(6).background(.thickMaterial, in: RoundedRectangle(cornerRadius: 16))
+    }
+
+    private func suggestRow(_ icon: String, _ title: String, _ sub: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                Image(systemName: icon).foregroundStyle(.secondary).frame(width: 20)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title).font(.subheadline.weight(.semibold)).lineLimit(1)
+                    if !sub.isEmpty { Text(sub).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 8).padding(.vertical, 7).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// A tapped suggestion: look it up (free, on the phone) and open its card.
+    private func choose(_ c: MKLocalSearchCompletion) async {
+        problem = nil
+        do {
+            let r = try await MKLocalSearch(request: MKLocalSearch.Request(completion: c)).start()
+            results = r.mapItems
+            // A place (it has an address line) opens straight away; a kind of place ("coffee") shows them all.
+            if let one = r.mapItems.first, r.mapItems.count == 1 || !c.subtitle.isEmpty {
+                camera = .region(MKCoordinateRegion(center: one.placemark.coordinate, latitudinalMeters: 800, longitudinalMeters: 800))
+                pick(one)
+            } else { camera = .automatic }
+        } catch { problem = "Couldn't find \(c.title)." }
     }
 
     private func chip(_ title: String, _ icon: String, action: @escaping () -> Void) -> some View {
@@ -354,5 +408,36 @@ extension Color {
         if h.hasPrefix("#") { h.removeFirst() }
         guard h.count == 6, let v = Int(h, radix: 16) else { return nil }
         self.init(red: Double((v >> 16) & 0xff) / 255, green: Double((v >> 8) & 0xff) / 255, blue: Double(v & 0xff) / 255)
+    }
+}
+
+
+/// Apple's suggestions while typing (MKLocalSearchCompleter: on the phone, free, no Google).
+@MainActor
+final class Completer: NSObject, ObservableObject, MKLocalSearchCompleterDelegate {
+    @Published var items: [MKLocalSearchCompletion] = []
+    private let completer = MKLocalSearchCompleter()
+
+    override init() {
+        super.init()
+        completer.delegate = self
+        completer.resultTypes = [.pointOfInterest, .address]
+    }
+
+    func update(_ text: String, near: CLLocation?) {
+        let q = text.trimmingCharacters(in: .whitespaces)
+        guard q.count >= 2 else { clear(); return }
+        if let near { completer.region = MKCoordinateRegion(center: near.coordinate, latitudinalMeters: 30000, longitudinalMeters: 30000) }
+        completer.queryFragment = q
+    }
+
+    func clear() { completer.cancel(); items = [] }
+
+    nonisolated func completerDidUpdateResults(_ c: MKLocalSearchCompleter) {
+        let found = c.results
+        Task { @MainActor in self.items = found }
+    }
+    nonisolated func completer(_ c: MKLocalSearchCompleter, didFailWithError error: Error) {
+        Task { @MainActor in self.items = [] }
     }
 }
