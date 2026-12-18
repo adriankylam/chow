@@ -7,7 +7,7 @@ screens where a phone needs to be quick.
   server and a device token made by Collar (`cl1_...`); the app keeps it in the Keychain and
   sends it as a bearer token to `/api/app/v1/*` (an Access Bypass path). Removing the phone in
   Settings › Phones, or pausing the person in Kennel's People tab, ends the token.
-- **This week** (`TodayView.swift`): the meal plan for the next 7 days from `GET /today`.
+- **Today** (`TodayView.swift`): the next trip (from `GET /trips`) and the meal plan for the next 7 days from `GET /today`. Tabs: Today, Trips, Cards, Meals.
   Tapping a recipe opens it in the Recipes tab.
 - Shopping lists live in Dogear's Shopping tab (Satchel's server keeps them), not in this app.
 - **Trips** and **Cards** are the web app's trip planner and cards, in the same web view (each

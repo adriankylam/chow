@@ -8,6 +8,7 @@ final class Store: ObservableObject {
         didSet { UserDefaults.standard.set(household, forKey: "household") }
     }
     @Published var meals: MealsAhead?
+    @Published var nextTrip: TripsPage.Trip?
     @Published var lists: [ListsPage.Summary] = []
     @Published var listId: String? {
         didSet { UserDefaults.standard.set(listId, forKey: "list") }
@@ -44,6 +45,7 @@ final class Store: ObservableObject {
             }
             problem = nil
             await loadMeals(session: session)
+            await loadTrips(session: session)
             await loadLists(session: session)
         } catch { note(error, session) }
     }
@@ -52,6 +54,16 @@ final class Store: ObservableObject {
         guard let api = client(session), household != nil else { return }
         do { meals = try await api.mealsAhead(household: household, days: 7); problem = nil }
         catch { note(error, session) }
+    }
+
+    func loadTrips(session: Session) async {
+        guard let api = client(session), household != nil else { return }
+        guard let page = try? await api.trips(household: household) else { return }
+        let today = DayWords.iso(Date())
+        nextTrip = page.trips
+            .filter { t in guard let s = t.start else { return false }; return (t.end ?? s) >= today }
+            .sorted { ($0.start ?? "") < ($1.start ?? "") }
+            .first
     }
 
     func loadLists(session: Session) async {
@@ -122,6 +134,27 @@ enum DayWords {
         out.timeZone = TimeZone(identifier: "UTC")
         out.dateFormat = "EEEE d MMMM"
         return out.string(from: d)
+    }
+
+    /// Today in Melbourne-style local time as yyyy-MM-dd.
+    static func iso(_ date: Date) -> String {
+        let f = DateFormatter()
+        f.calendar = Calendar(identifier: .gregorian)
+        f.locale = Locale(identifier: "en_AU_POSIX")
+        f.dateFormat = "yyyy-MM-dd"
+        return f.string(from: date)
+    }
+
+    /// "In 12 days", "Tomorrow", "Now" for a trip's start and end.
+    static func countdown(start: String, end: String?, today: String) -> String {
+        if (end ?? start) >= today && start <= today { return "Now" }
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_AU_POSIX")
+        f.timeZone = TimeZone(identifier: "UTC")
+        f.dateFormat = "yyyy-MM-dd"
+        guard let s = f.date(from: start), let t = f.date(from: today) else { return "" }
+        let n = Int((s.timeIntervalSince(t) / 86400).rounded())
+        return n == 1 ? "Tomorrow" : "In \(n) days"
     }
 
     static func minutes(_ m: Int?) -> String? {

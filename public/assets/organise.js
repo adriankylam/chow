@@ -96,7 +96,7 @@ export async function renderOrganise(main, { tab }) {
         editor ? h('button', { type: 'button', class: 'btn primary', onclick: () => editRow(table, kind, null) }, icon('plus'), 'Add') : null),
       h('div', { class: 'ch-table' }, rows.slice(0, 500).map((r) => h('div', { class: 'ch-trow' },
         table === 'labels' ? h('span', { class: 'ch-dot', style: { background: r.color } }) : null,
-        h('span', { class: 'ch-grow' }, tab === 'categories' || tab === 'tags' || tab === 'tools' ? h('a', { href: '#/', onclick: (e) => { e.preventDefault(); sessionStorage.setItem('chow:filter', JSON.stringify({ [tab]: [r.id] })); go('#/'); } }, r.name) : r.name,
+        h('span', { class: 'ch-grow' }, tab === 'categories' || tab === 'tags' || tab === 'tools' ? h('a', { href: '#/meals', onclick: (e) => { e.preventDefault(); sessionStorage.setItem('chow:filter', JSON.stringify({ [tab]: [r.id] })); go('#/meals'); } }, r.name) : r.name,
           r.abbrev ? h('span', { class: 'muted small' }, ` (${r.abbrev})`) : null,
           table === 'foods' && r.label && lib.labels.get(r.label) ? h('span', { class: 'ch-badge' }, lib.labels.get(r.label).name) : null,
           r.on_hand ? h('span', { class: 'ch-badge' }, 'on hand') : null),

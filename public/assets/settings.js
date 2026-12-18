@@ -4,17 +4,20 @@ import { h, icon, api, toast, fail, dialog, confirm, prompt, ago, shrink, downlo
 import { sync, kvClear } from './store.js';
 import { page, go, state, canIn, hh, prefs, savePrefs, refresh } from './app.js';
 
+// Grouped by part of Satchel: you first, then Trips, Cards and Meals.
 const TABS = [
-  ['account', 'Account'],
-  ['household', 'Household'],
-  ['members', 'People'],
-  ['phones', 'Phones'],
-  ['api', 'Home Assistant and API'],
-  ['webhooks', 'Webhooks'],
-  ['wallet', 'Apple Wallet'],
-  ['import', 'Import'],
-  ['export', 'Export'],
+  ['account', 'Account', 'You'],
+  ['phones', 'Phones', 'You'],
+  ['members', 'People', 'You'],
+  ['travel', 'Maps and trains', 'Trips'],
+  ['wallet', 'Apple Wallet', 'Cards'],
+  ['household', 'Household', 'Meals'],
+  ['import', 'Import', 'Meals'],
+  ['export', 'Export', 'Meals'],
+  ['api', 'Home Assistant and API', 'Meals'],
+  ['webhooks', 'Webhooks', 'Meals'],
 ];
+const GROUP_ICON = { You: 'users2', Trips: 'plane', Cards: 'wallet', Meals: 'book' };
 
 const field = (label, el, hint) => h('label', { class: 'field' }, label, el, hint ? h('span', { class: 'muted small' }, hint) : null);
 const card = (title, ...kids) => h('section', { class: 'ch-card ch-set' }, title ? h('h2', null, title) : null, ...kids);
@@ -26,9 +29,12 @@ export async function renderSettings(main, { tab }) {
   const body = h('div');
   main.replaceChildren(...page('Settings', h('div', { class: 'ch-page' },
     h('div', { class: 'ch-head' }, h('h1', null, 'Settings')),
-    h('nav', { class: 'ch-tabs' }, tabs.map(([id, label]) => h('a', { href: `#/settings/${id}`, class: id === tab ? 'on' : '' }, label))),
-    body)));
-  const fn = { account, household, members, phones, api: apiTab, webhooks, wallet: walletTab, import: importTab, export: exportTab }[tab];
+    h('div', { class: 'ch-set-layout' },
+      h('nav', { class: 'ch-set-nav' }, [...new Set(tabs.map((t) => t[2]))].map((g) => h('div', { class: 'ch-set-group' },
+        h('div', { class: `ch-set-ghead ${g.toLowerCase()}` }, icon(GROUP_ICON[g]), g),
+        tabs.filter((t) => t[2] === g).map(([id, label]) => h('a', { href: `#/settings/${id}`, class: id === tab ? 'on' : '' }, label))))),
+      body))));
+  const fn = { travel, account, household, members, phones, api: apiTab, webhooks, wallet: walletTab, import: importTab, export: exportTab }[tab];
   try { await fn(body); } catch (e) { body.replaceChildren(h('p', { class: 'muted' }, e.message)); }
 }
 
@@ -39,10 +45,13 @@ async function account(body) {
   const name = h('input', { class: 'ch-input', value: me.name || '' });
   const units = h('select', { class: 'ch-select' }, [['as-written', 'As written in the recipe'], ['metric', 'Metric (g, ml, °C)'], ['imperial', 'US (cups, oz, °F)']].map(([v, l]) => h('option', { value: v, selected: (prefs().units || 'as-written') === v }, l)));
   const wake = h('input', { type: 'checkbox', checked: prefs().wake !== false });
+  const landing = h('select', { class: 'ch-select' }, [['today', 'Today'], ['trips', 'Trips'], ['meals', 'Meals']].map(([v, l]) => h('option', { value: v, selected: (prefs().landing || 'today') === v }, l)));
   body.replaceChildren(
     card('You', h('p', { class: 'muted' }, `Signed in as ${me.email}${me.admin ? ' (Satchel admin)' : ''}.`),
       field('Name', name, 'Shown on comments and the timeline.'),
       h('button', { type: 'button', class: 'btn primary', onclick: async () => { try { await api('PUT', '/api/v1/me', { name: name.value.trim() }); state.me.user.name = name.value.trim(); toast('Saved'); } catch (e) { fail(e); } } }, 'Save')),
+    card('Start page', field('Open Satchel on', landing, 'Where Satchel opens when you go to its address.'),
+      h('button', { type: 'button', class: 'btn', onclick: async () => { await savePrefs({ landing: landing.value }); toast('Saved'); } }, 'Save')),
     card('Cooking',
       field('Show amounts', units),
       h('label', { class: 'ch-inline' }, wake, 'Keep the screen on in cook mode'),
@@ -51,7 +60,18 @@ async function account(body) {
     card('This device',
       h('p', { class: 'muted small' }, 'Satchel keeps a copy of your recipes on this device so it opens fast and works offline.'),
       h('button', { type: 'button', class: 'btn', onclick: async () => { await kvClear(); toast('Cleared. Reloading…'); setTimeout(() => location.reload(), 600); } }, 'Clear the copy on this device')),
-    card('Keys', h('p', { class: 'muted small' }, '/ search · n new recipe · p planner · l shopping lists · in cook mode: ← → steps, space starts a timer')));
+    card('Keys', h('p', { class: 'muted small' }, '/ search recipes · n new · g then t Today · t trips · m meals · p planner · in cook mode: ← → steps, space starts a timer')));
+}
+
+// ---------- Trips: maps and trains ----------
+
+async function travel(body) {
+  const f = state.me.features || {};
+  const row = (on, name, what, how) => h('div', { class: 'ch-set-status' }, h('span', { class: `ch-dot ${on ? 'ok' : 'off'}` }), h('div', null, h('b', null, name), h('div', { class: 'muted small' }, on ? what : how)));
+  body.replaceChildren(card('Maps and trains',
+    row(f.maps, 'Google Maps', 'On: place search, routes, train times between stops and trip maps.', 'Off: only cities and towns can be found. Add the GOOGLE_MAPS_KEY secret to the satchel Worker to turn it on.'),
+    row(f.ptv, 'PTV live departures', 'On: live Victorian departures on train, tram and bus stops in a trip.', 'Off: add the PTV_DEVID and PTV_KEY secrets to the satchel Worker.'),
+    row(true, 'Weather, currency and holidays', 'Always on (Open-Meteo, exchange rates and public holidays need no key).', '')));
 }
 
 // ---------- Apple Wallet ----------

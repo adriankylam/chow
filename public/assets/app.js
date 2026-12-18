@@ -1,11 +1,12 @@
 // Satchel web app: start-up, side bar and routes. Each screen lives in its own module and
 // exports render(main, params).
-import { h, icon, api, toast, whenSignedOut, closeMenus, fail } from './ui.js';
+import { h, icon, api, toast, whenSignedOut, closeMenus, fail, menu } from './ui.js';
 import { lib, loadLocal, sync, onChange, pendingLists, flushList } from './store.js';
 
 export const state = { me: null, household: null, online: navigator.onLine };
 
 const ROUTES = [
+  [/^\/today$/, () => import('./today.js').then((m) => m.renderToday), () => ({})],
   [/^\/?$/, () => import('./recipes.js').then((m) => m.renderList), () => ({})],
   [/^\/favourites$/, () => import('./recipes.js').then((m) => m.renderList), () => ({ favourites: true })],
   [/^\/r\/([^/]+)$/, () => import('./recipe.js').then((m) => m.renderRecipe), (m) => ({ slug: decodeURIComponent(m[1]) })],
@@ -24,26 +25,38 @@ const ROUTES = [
   [/^\/cards$/, () => import('./cards.js').then((m) => m.renderCards), () => ({})],
   [/^\/cards\/([^/]+)$/, () => import('./cards.js').then((m) => m.renderCard), (m) => ({ id: m[1] })],
   [/^\/trips$/, () => import('./trips.js').then((m) => m.renderTrips), () => ({})],
-  [/^\/trips\/([^/]+)(?:\/(plan|packing|info))?$/, () => import('./trips.js').then((m) => m.renderTrip), (m) => ({ id: m[1], tab: m[2] || null })],
+  [/^\/trips\/([^/]+)(?:\/(plan|packing|bookings|map|share|info))?$/, () => import('./trips.js').then((m) => m.renderTrip), (m) => ({ id: m[1], tab: m[2] || null })],
   [/^\/settings(?:\/(\w+))?$/, () => import('./settings.js').then((m) => m.renderSettings), (m) => ({ tab: m[1] || 'account' })],
 ];
 
 // Cards are kept only in the iPhone app (its Keychain), so the website doesn't list them.
 const IN_APP = !!(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.cards);
-const NAV = [
-  ['Trips', '#/trips', 'plane'],
-  IN_APP ? ['Cards', '#/cards', 'wallet'] : null,
-  'sep',
-  ['Recipes', '#/', 'book'],
-  ['Favourites', '#/favourites', 'heart'],
-  ['Meal planner', '#/plan', 'calendar'],
-  ['Cookbooks', '#/cookbooks', 'list'],
-  ['Sources', '#/sources', 'globe'],
-  ['What can I make?', '#/finder', 'fridge'],
-  ['Timeline', '#/timeline', 'history'],
-  ['Organise', '#/organise', 'tag'],
-  ['Settings', '#/settings', 'gear'],
-];
+// Sections, each with its own accent: Trips, Cards (iPhone app only) and Meals. Meals pages
+// live under #/meals/...; the old addresses (#/, #/plan, #/r/...) still work.
+const SECTIONS = [
+  { id: 'trips', label: 'Trips', links: [['Trips', '#/trips', 'plane', '/trips']] },
+  IN_APP ? { id: 'cards', label: 'Cards', links: [['Cards', '#/cards', 'wallet', '/cards']] } : null,
+  { id: 'meals', label: 'Meals', links: [
+    ['Recipes', '#/meals', 'book', '/'],
+    ['Favourites', '#/meals/favourites', 'heart', '/favourites'],
+    ['Meal planner', '#/meals/plan', 'calendar', '/plan'],
+    ['Cookbooks', '#/meals/cookbooks', 'list', '/cookbooks'],
+  ], more: [
+    ['Sources', '#/meals/sources', 'globe', '/sources'],
+    ['What can I make?', '#/meals/finder', 'fridge', '/finder'],
+    ['Timeline', '#/meals/timeline', 'history', '/timeline'],
+    ['Organise', '#/meals/organise', 'tag', '/organise'],
+  ] },
+].filter(Boolean);
+
+// #/meals/plan -> /plan, #/meals -> /. Everything else is unchanged.
+export function routePath(hash = location.hash) {
+  const p = hash.slice(1).split('?')[0] || '/';
+  if (p === '/meals' || p === '/meals/') return '/';
+  return p.startsWith('/meals/') ? p.slice(6) : p;
+}
+export function landing() { return `#/${(state.me && state.me.user.prefs && state.me.user.prefs.landing) || 'today'}`; }
+let moreOpen = null;
 
 const main = document.getElementById('main');
 const side = document.getElementById('side');
@@ -66,28 +79,45 @@ export async function savePrefs(p) {
 
 function renderSide() {
   const body = side.querySelector('.ch-side-body');
-  const path = location.hash.slice(1) || '/';
-  const links = NAV.filter(Boolean).map((n) => {
-    if (n === 'sep') return h('div', { class: 'ch-nav-sep' });
-    const [label, href, ic] = n;
-    const p = href.slice(1);
-    const on = p === '/' ? path === '/' || path.startsWith('/r/') : path.startsWith(p);
-    return h('a', { class: `ch-nav${on ? ' on' : ''}`, href }, icon(ic), h('span', null, label));
-  });
+  const path = routePath();
+  const isOn = (p) => (p === '/' ? path === '/' || path.startsWith('/r/') : path === p || path.startsWith(`${p}/`) || (p === '/cookbooks' && path.startsWith('/c/')));
+  const link = ([label, href, ic, p]) => h('a', { class: `ch-nav${isOn(p) ? ' on' : ''}`, href }, icon(ic), h('span', null, label));
   const hhs = state.me ? state.me.households : [];
   const pick = hhs.length > 1 ? h('label', { class: 'ch-hh' }, h('span', { class: 'muted small' }, 'Household'), h('select', { onchange: (e) => { state.household = e.target.value; savePrefs({ household: e.target.value }); route(); } }, hhs.map((x) => h('option', { value: x.id, selected: x.id === state.household }, x.name)))) : null;
   const books = [...lib.cookbooks.values()].filter((c) => !state.household || c.household === state.household).sort((a, b) => a.position - b.position || a.name.localeCompare(b.name));
+  const groups = SECTIONS.map((sec) => {
+    const more = sec.more || [];
+    if (moreOpen === null) moreOpen = more.some((m) => isOn(m[3]));
+    return h('div', { class: `ch-nav-group ch-sec-${sec.id}` },
+      h('div', { class: 'ch-nav-head' }, sec.label),
+      sec.links.map(link),
+      sec.id === 'meals' && books.length ? h('div', { class: 'ch-nav-sub' }, books.map((c) => h('a', { class: `ch-nav${path === `/c/${c.id}` ? ' on' : ''}`, href: `#/meals/c/${c.id}` }, icon('book'), h('span', null, c.name)))) : null,
+      more.length ? h('details', { class: 'ch-nav-more', open: moreOpen || more.some((m) => isOn(m[3])), ontoggle: (e) => { moreOpen = e.target.open; } },
+        h('summary', { class: 'ch-nav' }, icon('more'), h('span', null, 'More')), more.map(link)) : null);
+  });
   body.replaceChildren(
     pick,
-    h('div', { class: 'ch-nav-group' }, links),
-    books.length ? h('div', { class: 'ch-nav-group' }, h('div', { class: 'ch-nav-head' }, 'Cookbooks'), books.map((c) => h('a', { class: `ch-nav${path === `/c/${c.id}` ? ' on' : ''}`, href: `#/c/${c.id}` }, icon('book'), h('span', null, c.name)))) : null,
+    h('div', { class: 'ch-nav-group ch-sec-today' }, link(['Today', '#/today', 'sun', '/today'])),
+    ...groups,
+    h('div', { class: 'ch-nav-group ch-nav-foot' }, link(['Settings', '#/settings', 'gear', '/settings'])),
   );
+}
+
+// One "New" button: a menu of what to make.
+function newMenu(anchor) {
+  menu(anchor, [
+    canIn(state.household, 'cook') ? { label: 'Trip', icon: 'plane', onclick: () => import('./trips.js').then(async (m) => { const t = await m.newTrip(); if (t) go(`#/trips/${t.id}`); }) } : null,
+    canAny('editor') ? { label: 'Recipe', icon: 'book', onclick: () => go('#/new/type') } : null,
+    canAny('editor') ? { label: 'Recipe from a link', icon: 'link', onclick: () => go('#/new/url') } : null,
+    IN_APP ? { label: 'Card', icon: 'wallet', onclick: () => import('./cards.js').then(async (m) => { const c = await m.editCard(null); if (c) go(`#/cards/${c.id}`); }) } : null,
+  ]);
 }
 
 async function route() {
   closeMenus();
   document.body.classList.remove('side-open');
-  const path = location.hash.slice(1).split('?')[0] || '/';
+  if (!location.hash || location.hash === '#') { history.replaceState(null, '', landing()); }
+  const path = routePath();
   for (const [re, load, params] of ROUTES) {
     const m = re.exec(path);
     if (!m) continue;
@@ -101,11 +131,11 @@ async function route() {
       await render(main, params(m));
     } catch (e) {
       console.error(e);
-      main.replaceChildren(h('div', { class: 'ch-page' }, h('h1', null, 'Something went wrong'), h('p', { class: 'muted' }, e.message || String(e)), h('a', { class: 'btn', href: '#/' }, 'Back to recipes')));
+      main.replaceChildren(h('div', { class: 'ch-page' }, h('h1', null, 'Something went wrong'), h('p', { class: 'muted' }, e.message || String(e)), h('a', { class: 'btn', href: landing() }, 'Back to start')));
     }
     return;
   }
-  main.replaceChildren(h('div', { class: 'ch-page' }, h('h1', null, 'Not found'), h('a', { href: '#/' }, 'Back to recipes')));
+  main.replaceChildren(h('div', { class: 'ch-page' }, h('h1', null, 'Not found'), h('a', { href: landing() }, 'Back to start')));
 }
 
 // A page frame: phone top bar (menu button + title), then the content.
@@ -137,8 +167,8 @@ async function boot() {
   whenSignedOut(() => { document.getElementById('signin').hidden = false; });
   document.querySelector('#signin button').addEventListener('click', () => location.reload());
   document.getElementById('scrim').addEventListener('click', () => document.body.classList.remove('side-open'));
-  document.querySelector('[data-act="new"]').addEventListener('click', () => go('#/new'));
-  document.querySelector('[data-act="find"]').addEventListener('click', () => { go('#/'); setTimeout(() => { const i = document.querySelector('.ch-search input'); if (i) i.focus(); }, 50); });
+  document.querySelector('[data-act="new"]').addEventListener('click', (e) => newMenu(e.currentTarget));
+  document.querySelector('[data-act="find"]').addEventListener('click', () => { if (routePath() !== '/') go('#/meals'); setTimeout(() => { const i = document.querySelector('.ch-search input'); if (i) i.focus(); }, 50); });
   // Listen before the first await: the iPhone app may set the route while Satchel starts.
   window.addEventListener('hashchange', () => { if (state.me && state.household) route(); });
   const had = await loadLocal();
@@ -157,6 +187,7 @@ async function boot() {
   const p = state.me.user.prefs || {};
   state.household = (state.me.households.find((x) => x.id === p.household) || state.me.households[0] || {}).id || null;
   if (!state.household) { main.replaceChildren(h('div', { class: 'ch-page' }, h('h1', null, 'No household yet'), h('p', null, 'Ask Adrian to add you to a household.'))); return; }
+  const brand = document.querySelector('.mini-brand'); if (brand) brand.href = landing();
   if (had) route();
   try { await refresh(); } catch (e) { fail(e); }
   if (!had) route();
@@ -164,11 +195,15 @@ async function boot() {
   window.addEventListener('online', async () => { state.online = true; for (const id of await pendingLists()) await flushList(id).catch(() => null); refresh().catch(() => null); });
   window.addEventListener('offline', () => { state.online = false; setSync('offline', false); });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh().catch(() => null); });
+  let gPressed = 0;
   document.addEventListener('keydown', (e) => {
     if (e.target.closest('input, textarea, select, [contenteditable]') || e.metaKey || e.altKey) return;
     if ((e.key === 'k' && e.ctrlKey) || (e.key === '/' && !e.ctrlKey)) { e.preventDefault(); document.querySelector('[data-act="find"]').click(); }
-    else if (e.key === 'n' && !e.ctrlKey && canAny('editor')) { e.preventDefault(); go('#/new'); }
-    else if (e.key === 'p' && !e.ctrlKey) { e.preventDefault(); go('#/plan'); }
+    else if (e.key === 'n' && !e.ctrlKey) { e.preventDefault(); newMenu(document.querySelector('[data-act="new"]')); }
+    else if (e.key === 'g' && !e.ctrlKey) { e.preventDefault(); gPressed = Date.now(); return; }
+    else if (e.key === 't' && !e.ctrlKey && Date.now() - gPressed < 1200) { e.preventDefault(); go('#/today'); }
+    else if (e.key === 'p' && !e.ctrlKey) { e.preventDefault(); go('#/meals/plan'); }
+    else if (e.key === 'm' && !e.ctrlKey) { e.preventDefault(); go('#/meals'); }
     else if (e.key === 't' && !e.ctrlKey) { e.preventDefault(); go('#/trips'); }
     else if (e.key === 'c' && !e.ctrlKey && IN_APP) { e.preventDefault(); go('#/cards'); }
   });

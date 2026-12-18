@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// The week ahead: what's planned each day. Tapping a recipe opens it in the full app.
+/// Today: the next trip (tap to open it), then the week's meals. Tapping a recipe opens it in the full app.
+/// Cards stay in their own tab.
 struct TodayView: View {
     @EnvironmentObject private var session: Session
     @EnvironmentObject private var store: Store
@@ -10,12 +11,18 @@ struct TodayView: View {
     var body: some View {
         NavigationStack {
             List {
+                if let trip = store.nextTrip, let start = trip.start {
+                    Section("Next trip") {
+                        Button { open("trips/\(trip.id)") } label: { NextTripRow(trip: trip, start: start) }
+                            .buttonStyle(.plain)
+                    }
+                }
                 if let meals = store.meals {
                     if meals.meals.isEmpty {
                         ContentUnavailableView {
                             Label("Nothing planned", systemImage: "fork.knife")
                         } description: {
-                            Text("Plan the week in Recipes › Meal plan.")
+                            Text("Plan the week in Meals › Meal planner.")
                         } actions: {
                             Button("Open the meal plan") { open("plan") }
                         }
@@ -35,7 +42,7 @@ struct TodayView: View {
             .listStyle(.insetGrouped)
             .environment(\.defaultMinListRowHeight, 40)
             .refreshable { await store.refresh(session: session) }
-            .navigationTitle("This week")
+            .navigationTitle("Today")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) { HouseholdMenu() }
@@ -45,6 +52,33 @@ struct TodayView: View {
             }
             .sheet(isPresented: $settings) { SettingsSheet() }
         }
+    }
+}
+
+struct NextTripRow: View {
+    let trip: TripsPage.Trip
+    let start: String
+
+    var body: some View {
+        let today = DayWords.iso(Date())
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(trip.name).font(.title3.weight(.semibold))
+                    if let place = trip.place?.name, place != trip.name { Text(place).font(.subheadline).foregroundStyle(.secondary) }
+                }
+                Spacer()
+                Text(DayWords.countdown(start: start, end: trip.end, today: today))
+                    .font(.headline).foregroundStyle(.teal)
+            }
+            if let items = trip.items, items > 0 {
+                let packed = trip.packed ?? 0
+                ProgressView(value: Double(packed), total: Double(items)).tint(.green)
+                Text("\(packed) of \(items) packed").font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .padding(.vertical, 4)
+        .contentShape(Rectangle())
     }
 }
 

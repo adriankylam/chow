@@ -99,7 +99,7 @@ export async function renderRecipe(main, { slug }) {
   main.replaceChildren(h('div', { class: 'ch-loading muted' }, 'Loading…'));
   let d;
   try { d = await getRecipe(slug); } catch (e) {
-    main.replaceChildren(...page('Recipe', h('div', { class: 'ch-page' }, h('h1', null, e.status === 404 ? 'No such recipe' : 'Couldn\'t open this recipe'), h('p', { class: 'muted' }, e.message), h('a', { class: 'btn', href: '#/' }, 'All recipes'))));
+    main.replaceChildren(...page('Recipe', h('div', { class: 'ch-page' }, h('h1', null, e.status === 404 ? 'No such recipe' : 'Couldn\'t open this recipe'), h('p', { class: 'muted' }, e.message), h('a', { class: 'btn', href: '#/meals' }, 'All recipes'))));
     return;
   }
   const r = d.recipe;
@@ -161,7 +161,7 @@ export async function renderRecipe(main, { slug }) {
     ...actions.map((a) => ({ label: a.title, icon: 'link', onclick: () => (a.kind === 'post' ? fetch(fillAction(a.url, r), { method: 'POST', mode: 'no-cors', body: JSON.stringify({ id: r.id, slug: r.slug, name: r.name }) }).then(() => toast('Sent')).catch(fail) : window.open(fillAction(a.url, r), '_blank', 'noopener')) })),
     canEdit ? { label: r.image ? 'Find a different photo' : 'Find a photo', icon: 'camera', onclick: () => pickIdea() } : null,
     canEdit ? 'sep' : null,
-    canEdit ? { label: 'Delete', icon: 'trash', danger: true, onclick: async () => { if (await confirm('Delete this recipe?', `${r.name} goes for everyone, with its comments and timeline.`, { ok: 'Delete', danger: true })) { try { await api('DELETE', `/api/v1/recipes/${r.id}`); dropRecipe(r.id); go('#/'); } catch (er) { fail(er); } } } } : null,
+    canEdit ? { label: 'Delete', icon: 'trash', danger: true, onclick: async () => { if (await confirm('Delete this recipe?', `${r.name} goes for everyone, with its comments and timeline.`, { ok: 'Delete', danger: true })) { try { await api('DELETE', `/api/v1/recipes/${r.id}`); dropRecipe(r.id); go('#/meals'); } catch (er) { fail(er); } } } } : null,
   ]);
 
   const comments = h('div', { class: 'ch-comments' });
@@ -246,7 +246,7 @@ export { prepTaskDialog, pickFile };
 
 // "From RecipeTin Eats · More from RecipeTin Eats" and/or "From <book>, page 12 · More from this book".
 function sourceLine(r) {
-  const more = (src, label) => h('a', { href: '#/', onclick: (e) => { e.preventDefault(); sessionStorage.setItem('chow:filter', JSON.stringify({ source: src })); go('#/'); } }, label);
+  const more = (src, label) => h('a', { href: '#/meals', onclick: (e) => { e.preventDefault(); sessionStorage.setItem('chow:filter', JSON.stringify({ source: src })); go('#/meals'); } }, label);
   const site = r.sourceUrl ? siteFor(r.sourceUrl) : null;
   const bits = [];
   if (r.book && r.book.name) bits.push(h('p', { class: 'muted small' }, 'From ', h('strong', null, r.book.name), r.book.page ? `, page ${r.book.page}` : '', ' · ', more(`book:${r.book.name}`, 'More from this book')));

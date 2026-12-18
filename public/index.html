@@ -20,7 +20,7 @@
   <script src="/assets/timespent.js" data-header="x-chow" defer></script>
   <script type="application/json" id="mini-help">{
     "groups": [
-      ["Anywhere", [["/ or Ctrl+K", "Search recipes"], ["N", "New recipe"], ["P", "Meal planner"], ["T", "Trips"], ["C", "Cards (iPhone app)"], ["Ctrl+Shift+L", "Light or dark"]]],
+      ["Anywhere", [["/ or Ctrl+K", "Search recipes"], ["N", "New (trip, recipe, card)"], ["G then T", "Today"], ["T", "Trips"], ["M", "Meals"], ["P", "Meal planner"], ["C", "Cards (iPhone app)"], ["Ctrl+Shift+L", "Light or dark"]]],
       ["Cook mode", [["Left and right arrows", "Previous or next step"], ["Space", "Start the step's timer"], ["Esc", "Leave cook mode"]]]
     ]
   }</script>
@@ -46,12 +46,12 @@
   <div class="ch-app" id="app">
     <nav class="ch-side" id="side" aria-label="Satchel">
       <div class="ch-side-head">
-        <a class="mini-brand mini-brand--compact" href="#/" aria-label="Satchel home" title="Satchel home"><img class="mini-brand-icon" src="/icons/icon.v4.svg" alt="" width="28" height="28"><span class="mini-brand-name">Satchel</span></a>
+        <a class="mini-brand mini-brand--compact" href="#/today" aria-label="Satchel home" title="Satchel home"><img class="mini-brand-icon" src="/icons/icon.v4.svg" alt="" width="28" height="28"><span class="mini-brand-name">Satchel</span></a>
         <span class="ch-sync" id="sync" data-state="ok" aria-live="polite"></span>
       </div>
       <div class="ch-side-actions">
-        <button type="button" class="ch-side-btn" data-act="find"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg><span>Search</span><kbd>/</kbd></button>
-        <button type="button" class="ch-side-btn" data-act="new"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>New recipe</span><kbd>N</kbd></button>
+        <button type="button" class="ch-side-btn" data-act="find"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg><span>Search recipes</span><kbd>/</kbd></button>
+        <button type="button" class="ch-side-btn" data-act="new"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>New</span><kbd>N</kbd></button>
       </div>
       <div class="ch-side-body"></div>
     </nav>
