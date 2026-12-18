@@ -1,10 +1,10 @@
 // Satchel for Adrian's other Workers, over service bindings (RPC, nothing on the internet):
 //   ChowHome   the adrianlam.com home dashboard "Meals" card and Kennel's health card:
-//              services: [{ binding: "CHOW", service: "chow", entrypoint: "ChowHome" }]
+//              services: [{ binding: "CHOW", service: "satchel", entrypoint: "ChowHome" }]
 //   ChowSave   Paws' "Save recipe" button: saveFromUrl({ url, email })
-//              services: [{ binding: "CHOW", service: "chow", entrypoint: "ChowSave" }]
+//              services: [{ binding: "CHOW", service: "satchel", entrypoint: "ChowSave" }]
 //   ChowShop   Dogear's Shopping tab: lists(), list(id), rev(id), add(id, text), tick(itemId, checked), remove(itemId)
-//              services: [{ binding: "CHOW", service: "chow", entrypoint: "ChowShop" }]
+//              services: [{ binding: "CHOW", service: "satchel", entrypoint: "ChowShop" }]
 //   ChowClock  Durable Object that wakes once per due webhook (no cron needed).
 // Every method returns { ok: true, ... } or { ok: false, code, error, status }.
 

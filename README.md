@@ -2,8 +2,7 @@
 
 Recipes, meal plans and shopping lists for the household, at https://satchel.adrianlam.com.
 
-**Was Chow until 18 Dec 2026.** Only the name, icon and address changed. The repo, the Worker
-(`chow`), its database, R2 bucket, service bindings (`ChowHome`, `ChowSave`, `ChowShop`), the
+**Was Chow until 18 Dec 2026.** The name, icon, address and Worker name (`satchel`) changed. The repo, its database, R2 bucket, service bindings (`ChowHome`, `ChowSave`, `ChowShop`), the
 `x-chow` header and the iPhone app's bundle id (`com.adrianlam.chow`) keep the old name so
 nothing that talks to it breaks. chow.adrianlam.com still answers: page visits get a 301 to
 satchel.adrianlam.com (`src/origin.js`), API calls (iPhone app, Home Assistant) work as before.
