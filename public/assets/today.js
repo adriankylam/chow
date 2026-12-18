@@ -18,11 +18,15 @@ export async function renderToday(main) {
   const tripBox = h('div', { class: 'ch-today-trip' }, h('div', { class: 'ch-card ch-skel' }));
   const mealsBox = h('div', null, h('p', { class: 'muted small' }, 'Loading…'));
   const upBox = h('div', null, h('p', { class: 'muted small' }, 'Loading…'));
+  const goBox = h('div', { class: 'ch-today-go', hidden: true });
+  const soon = []; // stops with a place in the next day, for "leave by"
+
   const sec = (ic, title, href, el, cls) => h('section', { class: `ch-card ch-today-sec ${cls || ''}` },
     h('div', { class: 'ch-today-sec-head' }, h('h2', null, icon(ic), title), href ? h('a', { class: 'small', href }, 'Open') : null), el);
   main.replaceChildren(...page('Today', h('div', { class: 'ch-page ch-today' },
     h('div', { class: 'ch-head' }, h('div', null, h('h1', null, greeting()), h('div', { class: 'muted' }, dayName(today(), { weekday: 'long', day: 'numeric', month: 'long' })))),
     tripBox,
+    goBox,
     h('div', { class: 'ch-today-grid' },
       sec('calendar', 'This week\'s meals', '#/plan', mealsBox, 'meals'),
       sec('clock', 'Coming up', '#/trips', upBox, 'trips')))));
@@ -58,6 +62,7 @@ export async function renderToday(main) {
       let detail = await kvGet(`trip:${t.id}`);
       if (!detail) { try { detail = await api('GET', `/api/v1/trips/${t.id}`); } catch { detail = null; } }
       for (const s of (detail && detail.stops) || []) {
+        if (s.day && s.time && s.day <= addDays(now, 1) && s.day >= now && s.place && Number.isFinite(s.place.lat) && !soon.some((x) => x.id === s.id)) soon.push({ ...s, trip: t });
         if (!BOOKED.has(s.kind) || !s.day || s.day < now || s.day > horizon) continue;
         rows.push({ day: s.day, time: s.time || '', icon: (KIND[s.kind] || {}).icon || 'pin', title: s.title, sub: t.name, href: `#/trips/${t.id}/bookings` });
       }
@@ -71,7 +76,49 @@ export async function renderToday(main) {
   };
   const cached = await kvGet(key);
   if (cached) drawTrips(cached);
-  api('GET', `/api/v1/trips?household=${state.household}`).then((r) => { kvSet(key, r.trips); drawTrips(r.trips); }).catch(() => { if (!cached) drawTrips([]); });
+  api('GET', `/api/v1/trips?household=${state.household}`).then(async (r) => { kvSet(key, r.trips); await drawTrips(r.trips); drawGo(); }).catch(() => { if (!cached) drawTrips([]); });
+
+  // Getting there: the usual commute (Home -> Work on weekdays) and "leave by" for the next
+  // day's plans, from Home. Routes come from Google through Satchel (cached 10 minutes).
+  async function drawGo() {
+    const features = (state.me && state.me.features) || {};
+    if (!features.maps) return;
+    let places = await kvGet(`places:${state.household}`);
+    try { places = (await api('GET', `/api/v1/places?household=${state.household}`)).places; kvSet(`places:${state.household}`, places); } catch { /* cached */ }
+    const home = (places || []).find((p) => p.list === '_home');
+    const work = (places || []).find((p) => p.list === '_work');
+    if (!home) return;
+    const ll = (p) => `${p.lat},${p.lng}`;
+    const hhmm = (iso) => new Date(iso).toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' });
+    const cards = [];
+    const wd = new Date().getDay();
+    if (work && wd >= 1 && wd <= 5 && new Date().getHours() < 11) {
+      try {
+        const [rt] = (await api('GET', `/api/v1/travel/route?from=${ll(home)}&to=${ll(work)}&mode=transit`)).routes;
+        if (rt) {
+          const leg = rt.steps.find((x) => x.mode === 'transit');
+          const mins = rt.leaves ? Math.round((Date.parse(rt.leaves) - Date.now()) / 60000) : null;
+          cards.push(h('a', { class: 'ch-card ch-go', href: `#/maps?to=${ll(work)}&name=Work` }, icon('briefcase'),
+            h('div', { class: 'ch-grow' }, h('b', null, `To work: ${rt.minutes} min`), h('div', { class: 'muted small' }, [leg ? `${leg.line || leg.vehicleName} from ${leg.from}` : null, rt.leaves ? `leaves ${hhmm(rt.leaves)}` : null].filter(Boolean).join(' · '))),
+            mins != null && mins >= 0 && mins <= 60 ? h('span', { class: `ch-go-when${mins <= 10 ? ' now' : ''}` }, mins <= 1 ? 'Leave now' : `Leave in ${mins} min`) : null));
+        }
+      } catch { /* no route */ }
+    }
+    for (const s of soon.sort((a, b) => (a.day + a.time).localeCompare(b.day + b.time)).slice(0, 2)) {
+      const at = new Date(`${s.day}T${s.time}`);
+      if (at - Date.now() < 15 * 60000) continue;
+      try {
+        const [rt] = (await api('GET', `/api/v1/travel/route?from=${ll(home)}&to=${ll(s.place)}&mode=transit&arrive=1&at=${encodeURIComponent(at.toISOString())}`)).routes;
+        if (!rt) continue;
+        const leave = rt.leaves ? new Date(rt.leaves) : new Date(at - rt.minutes * 60000);
+        const mins = Math.round((leave - Date.now()) / 60000);
+        cards.push(h('a', { class: 'ch-card ch-go', href: `#/maps?to=${ll(s.place)}&name=${encodeURIComponent(s.title)}` }, icon((KIND[s.kind] || {}).icon || 'pin'),
+          h('div', { class: 'ch-grow' }, h('b', null, `${s.title} at ${hhmm(at)}`), h('div', { class: 'muted small' }, `${rt.minutes} min from Home by transit · ${s.trip.name}`)),
+          h('span', { class: `ch-go-when${mins <= 15 ? ' now' : ''}` }, mins <= 1 ? 'Leave now' : mins < 120 ? `Leave in ${mins} min` : `Leave by ${hhmm(leave)}`)));
+      } catch { /* no route */ }
+    }
+    if (cards.length) { goBox.replaceChildren(...cards); goBox.hidden = false; }
+  }
 
   // This week's meals.
   const t0 = today();

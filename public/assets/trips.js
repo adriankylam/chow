@@ -433,7 +433,8 @@ export async function renderTrip(main, { id, tab }) {
         h('h3', null, d ? dayName(d) : 'No date yet',
           d && wx(d) ? h('span', { class: 'muted small ch-tday-wx' }, ` ${Math.round(wx(d).min)}–${Math.round(wx(d).max)}°${wx(d).rain >= 2 ? ' · rain' : ''}`) : null,
           d && hol(d).length ? h('span', { class: 'ch-badge' }, hol(d).map((x) => x.name).join(', ')) : null,
-          cook && d ? h('button', { type: 'button', class: 'icon-btn tiny', title: 'Add to this day', onclick: () => editStop(null, d) }, icon('plus')) : null),
+          cook && d ? h('button', { type: 'button', class: 'icon-btn tiny', title: 'Add to this day', onclick: () => editStop(null, d) }, icon('plus')) : null,
+          cook && d && (byDay.get(d) || []).filter((x) => !x.time && ll(x.place)).length >= 3 ? h('button', { type: 'button', class: 'btn ghost small', title: 'Put this day\'s untimed places in the shortest walking order', onclick: () => bestOrder(d) }, icon('route'), 'Best order') : null),
         (byDay.get(d) || []).map(stopRow),
         !(byDay.get(d) || []).length ? h('p', { class: 'muted small ch-tday-empty' }, 'Nothing planned.') : null)) : h('p', { class: 'ch-empty' }, 'Add the trip\'s dates to plan it day by day.'));
   };
@@ -536,10 +537,39 @@ export async function renderTrip(main, { id, tab }) {
   };
 
   // ----- Map: every place on the plan -----
+  // Day route: the day's untimed places in nearest-next order, starting from the stay.
+  const bestOrder = async (d) => {
+    const loose = stops.filter((x) => x.day === d && !x.time && ll(x.place));
+    const stay = stops.find((x) => x.kind === 'stay' && ll(x.place) && (!x.day || x.day <= d));
+    let at = stay ? stay.place : loose[0].place;
+    const left = [...loose];
+    const order = [];
+    const dist = (a, b) => { const k = Math.cos(((a.lat + b.lat) / 2) * Math.PI / 180); return Math.hypot(a.lat - b.lat, (a.lng - b.lng) * k); };
+    while (left.length) {
+      left.sort((a, b) => dist(at, a.place) - dist(at, b.place));
+      const next = left.shift();
+      order.push(next); at = next.place;
+    }
+    try {
+      for (const [i, x] of order.entries()) {
+        const r2 = await api('PUT', `/api/v1/trip-stops/${x.id}`, { position: i + 1 });
+        stops = stops.map((y) => (y.id === x.id ? r2.stop : y));
+      }
+      await pull(); toast('Put in the shortest order');
+    } catch (e) { fail(e); }
+  };
+
   const drawMap = () => {
     const placed = stops.filter((x) => ll(x.place) || ll(x.dest)).sort((a, b) => `${a.day || '9'} ${a.time || ''}`.localeCompare(`${b.day || '9'} ${b.time || ''}`));
     const map = tripMap(1000, 520);
+    // Around the stay (or the destination): what's near, in Maps.
+    const stay = stops.find((x) => x.kind === 'stay' && ll(x.place));
+    const base = stay ? stay.place : (ll(trip.place) ? trip.place : null);
+    const around = base ? h('div', { class: 'ch-around' }, h('span', { class: 'muted small' }, `Around ${stay ? stay.title : (trip.place.name || 'the destination')}:`),
+      [['Food', 'restaurants', 'chef'], ['Coffee', 'coffee', 'glass'], ['Stations', 'train station', 'train'], ['Supermarkets', 'supermarket', 'cart'], ['Pharmacies', 'pharmacy', 'plus']].map(([label, q, ic]) =>
+        h('a', { class: 'ch-mchip', href: `#/maps?q=${encodeURIComponent(q)}&label=${encodeURIComponent(label)}&near=${ll(base)}` }, icon(ic), label))) : null;
     body.replaceChildren(
+      around,
       map ? h('div', { class: 'ch-trip-map-big' }, map) : h('div', { class: 'ch-empty' }, h('p', null, placed.length ? 'The map needs Google Maps (the GOOGLE_MAPS_KEY secret).' : 'Places you add to the plan show here.')),
       placed.length ? h('ol', { class: 'ch-map-list' }, placed.map((x) => {
         const pl = ll(x.place) ? x.place : x.dest;
