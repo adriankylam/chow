@@ -30,9 +30,11 @@ const ROUTES = [
   [/^\/settings(?:\/(\w+))?$/, () => import('./settings.js').then((m) => m.renderSettings), (m) => ({ tab: m[1] || 'account' })],
 ];
 
+// Cards are kept only in the iPhone app (its Keychain), so the website doesn't list them.
+const IN_APP = !!(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.cards);
 const NAV = [
   ['Trips', '#/trips', 'plane'],
-  ['Cards', '#/cards', 'wallet'],
+  IN_APP ? ['Cards', '#/cards', 'wallet'] : null,
   'sep',
   ['Recipes', '#/', 'book'],
   ['Favourites', '#/favourites', 'heart'],
@@ -68,7 +70,7 @@ export async function savePrefs(p) {
 function renderSide() {
   const body = side.querySelector('.ch-side-body');
   const path = location.hash.slice(1) || '/';
-  const links = NAV.map((n) => {
+  const links = NAV.filter(Boolean).map((n) => {
     if (n === 'sep') return h('div', { class: 'ch-nav-sep' });
     const [label, href, ic] = n;
     const p = href.slice(1);
@@ -171,7 +173,7 @@ async function boot() {
     else if (e.key === 'p' && !e.ctrlKey) { e.preventDefault(); go('#/plan'); }
     else if (e.key === 'l' && !e.ctrlKey) { e.preventDefault(); go('#/lists'); }
     else if (e.key === 't' && !e.ctrlKey) { e.preventDefault(); go('#/trips'); }
-    else if (e.key === 'c' && !e.ctrlKey) { e.preventDefault(); go('#/cards'); }
+    else if (e.key === 'c' && !e.ctrlKey && IN_APP) { e.preventDefault(); go('#/cards'); }
   });
   for (const id of await pendingLists()) flushList(id).catch(() => null);
   // Keep this week's planned recipes for offline cooking.

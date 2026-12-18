@@ -1,26 +1,22 @@
-// Cards: loyalty, membership and library cards, each with a barcode and an optional Apple
-// Wallet pass. A card is either the person's own (owner = their email, only they see it) or
-// the household's (owner NULL: viewers see it, cooks and up change it).
+// Cards: loyalty, membership and library cards. They are kept only on the person's iPhone
+// (Keychain, synced by iCloud Keychain; ios/Chow/CardStore.swift), never in this database.
+// The server only helps: it signs a card sent to it as an Apple Wallet pass (without saving
+// it) and finds a shop's logo.
 
 import { json, error } from './lib/http.js';
-import { newId, parseJSON } from './db.js';
-import { body, clean, text, num, need, pickHousehold, token, DAY_RE } from './util.js';
-import { roleIn, rank } from './roles.js';
+import { body, clean, text, num, DAY_RE } from './util.js';
 import { UA, IMAGE_TYPES, MAX_IMAGE } from './library.js';
 import { okUrl } from './scrape.js';
 import { buildPass } from './wallet.js';
-import { siteOrigin } from './origin.js';
 
 export const BARCODES = ['code128', 'ean13', 'qr', 'pdf417', 'aztec', 'none'];
 const HEX = /^#[0-9a-f]{6}$/i;
 
-export function outCard(c) {
-  return {
-    id: c.id, household: c.household, mine: !!c.owner, owner: c.owner, name: c.name, number: c.number, barcode: c.barcode, code: c.code,
-    color: c.color, fg: c.fg, logo: c.logo ? `/api/v1/cards/${c.id}/image?v=${encodeURIComponent(c.logo.slice(-8))}` : null,
-    website: c.website, member: c.member, pin: c.pin, notes: c.notes, expires: c.expires, locations: parseJSON(c.locations, []),
-    position: c.position, walletAt: c.wallet_at, updatedAt: c.updated_at,
-  };
+// A logo the phone sent as a PNG data URL (at most 512 KB) -> bytes, else null.
+export function pngFrom(v) {
+  const m = /^data:image\/png;base64,([A-Za-z0-9+/=]+)$/.exec(String(v || ''));
+  if (!m || m[1].length > 700000) return null;
+  try { return Uint8Array.from(atob(m[1]), (ch) => ch.charCodeAt(0)); } catch { return null; }
 }
 
 function cleanLocations(v) {
@@ -56,19 +52,6 @@ export function cleanCard(b, cur = {}) {
   return out;
 }
 
-// -> { card } | { fail }. min: 'viewer' to read, 'cook' to change.
-export async function cardFor(env, ctx, id, min = 'viewer') {
-  const c = await env.DB.prepare('SELECT * FROM cards WHERE id = ?').bind(id).first();
-  if (!c) return { fail: error(404, 'not_found', 'No such card') };
-  if (c.owner) {
-    if (c.owner !== ctx.user.email) return { fail: error(404, 'not_found', 'No such card') };
-    if (!roleIn(ctx.user, c.household)) return { fail: error(404, 'not_found', 'No such card') };
-    return { card: c };
-  }
-  const deny = need(ctx, c.household, min);
-  return deny ? { fail: deny } : { card: c };
-}
-
 const LINK_ICON = /<link\b[^>]*>/gi;
 // A site's own icons, biggest first (apple-touch-icon, then icon links, then /favicon.ico).
 export function iconLinks(html, base) {
@@ -89,88 +72,19 @@ export function iconLinks(html, base) {
 }
 
 export const cardRoutes = {
-  'GET /api/v1/cards': async (req, env, ctx, p, url) => {
-    const household = await pickHousehold(env, ctx, url.searchParams.get('household'));
-    if (!household) return error(404, 'no_household', 'No such household');
-    const rows = (await env.DB.prepare('SELECT * FROM cards WHERE household = ? AND (owner IS NULL OR owner = ?) ORDER BY position, name COLLATE NOCASE LIMIT 500').bind(household, ctx.user.email).all()).results;
-    return json({ household, cards: rows.map(outCard), canEdit: rank(roleIn(ctx.user, household)) >= rank('cook') });
-  },
-  'POST /api/v1/cards': async (req, env, ctx) => {
+  // The Apple Wallet pass (.pkpass) for a card the iPhone sends; nothing is saved. Adding it
+  // again replaces the copy in Wallet (the serial is the card's id on the phone).
+  'POST /api/v1/cards/pass': async (req, env) => {
     const b = await body(req);
-    const mine = b.mine !== false;
-    const household = await pickHousehold(env, ctx, b.household, mine ? 'viewer' : 'cook');
-    if (!household) return error(403, 'not_allowed', 'You need to be a cook in this household to add shared cards');
-    const c = cleanCard(b);
+    const src = b.card && typeof b.card === 'object' ? b.card : {};
+    const c = cleanCard(src);
     if (!c.name) return error(400, 'name', 'Give the card a name');
-    const t = Date.now();
-    const last = await env.DB.prepare('SELECT MAX(position) AS p FROM cards WHERE household = ?').bind(household).first();
-    const row = { id: newId(), household, owner: mine ? ctx.user.email : null, ...c, logo: null, serial: newId(), auth: token('', 32), position: ((last && last.p) || 0) + 1, wallet_at: null, created_by: ctx.user.email, created_at: t, updated_at: t };
-    await env.DB.prepare(`INSERT INTO cards (id, household, owner, name, number, barcode, code, color, fg, logo, website, member, pin, notes, expires, locations, serial, auth, position, created_by, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(row.id, row.household, row.owner, row.name, row.number, row.barcode, row.code, row.color, row.fg, row.logo, row.website, row.member, row.pin, row.notes, row.expires, row.locations, row.serial, row.auth, row.position, row.created_by, t, t).run();
-    return json({ card: outCard(row) }, { status: 201 });
-  },
-  'GET /api/v1/cards/:id': async (req, env, ctx, { id }) => {
-    const { card, fail } = await cardFor(env, ctx, id);
-    return fail || json({ card: outCard(card) });
-  },
-  'PUT /api/v1/cards/:id': async (req, env, ctx, { id }) => {
-    const { card, fail } = await cardFor(env, ctx, id, 'cook');
-    if (fail) return fail;
-    const b = await body(req);
-    const c = cleanCard(b, card);
-    if (!c.name) return error(400, 'name', 'Give the card a name');
-    // Moving between "mine" and "household": only the person who made it.
-    let owner = card.owner;
-    if (b.mine !== undefined && card.created_by === ctx.user.email) owner = b.mine ? ctx.user.email : (need(ctx, card.household, 'cook') ? card.owner : null);
-    const position = num(b.position) != null ? num(b.position) : card.position;
-    const t = Date.now();
-    await env.DB.prepare('UPDATE cards SET owner = ?, name = ?, number = ?, barcode = ?, code = ?, color = ?, fg = ?, website = ?, member = ?, pin = ?, notes = ?, expires = ?, locations = ?, position = ?, updated_at = ? WHERE id = ?')
-      .bind(owner, c.name, c.number, c.barcode, c.code, c.color, c.fg, c.website, c.member, c.pin, c.notes, c.expires, c.locations, position, t, id).run();
-    return json({ card: outCard({ ...card, ...c, owner, position, updated_at: t }) });
-  },
-  'DELETE /api/v1/cards/:id': async (req, env, ctx, { id }) => {
-    const { card, fail } = await cardFor(env, ctx, id, 'cook');
-    if (fail) return fail;
-    await env.DB.prepare('DELETE FROM cards WHERE id = ?').bind(id).run();
-    if (card.logo) await env.FILES.delete(card.logo);
-    return json({ ok: true });
-  },
-  // The card's logo: a PNG the page made (so Wallet can use it too).
-  'PUT /api/v1/cards/:id/image': async (req, env, ctx, { id }) => {
-    const { card, fail } = await cardFor(env, ctx, id, 'cook');
-    if (fail) return fail;
-    const type = String(req.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
-    if (!IMAGE_TYPES[type]) return error(415, 'bad_type', 'Send a PNG');
-    const bytes = await req.arrayBuffer();
-    if (bytes.byteLength > 1024 * 1024) return error(413, 'too_big', 'Logos can be up to 1 MB');
-    const key = `card/${id}/${newId().slice(0, 8)}.${IMAGE_TYPES[type]}`;
-    await env.FILES.put(key, bytes, { httpMetadata: { contentType: type } });
-    await env.DB.prepare('UPDATE cards SET logo = ?, updated_at = ? WHERE id = ?').bind(key, Date.now(), id).run();
-    if (card.logo) await env.FILES.delete(card.logo);
-    return json({ card: outCard({ ...card, logo: key }) });
-  },
-  'DELETE /api/v1/cards/:id/image': async (req, env, ctx, { id }) => {
-    const { card, fail } = await cardFor(env, ctx, id, 'cook');
-    if (fail) return fail;
-    if (card.logo) await env.FILES.delete(card.logo);
-    await env.DB.prepare('UPDATE cards SET logo = NULL, updated_at = ? WHERE id = ?').bind(Date.now(), id).run();
-    return json({ card: outCard({ ...card, logo: null }) });
-  },
-  'GET /api/v1/cards/:id/image': async (req, env, ctx, { id }) => {
-    const { card, fail } = await cardFor(env, ctx, id);
-    if (fail) return fail;
-    const obj = card.logo && await env.FILES.get(card.logo);
-    if (!obj) return error(404, 'not_found', 'No logo');
-    return new Response(obj.body, { headers: { 'content-type': obj.httpMetadata.contentType || 'image/png', 'cache-control': 'private, max-age=31536000, immutable', 'x-content-type-options': 'nosniff' } });
-  },
-  // The Apple Wallet pass (.pkpass). Adding it again replaces the copy in Wallet.
-  'GET /api/v1/cards/:id/pass': async (req, env, ctx, { id }, url) => {
-    const { card, fail } = await cardFor(env, ctx, id);
-    if (fail) return fail;
-    const r = await buildPass(env, card, siteOrigin(url));
+    const id = clean(src.id, 64).replace(/[^\w-]/g, '');
+    if (!id) return error(400, 'id', 'The card has no id');
+    const logo = pngFrom(src.logo);
+    const r = await buildPass(env, { ...c, id, serial: id }, { logo });
     if (r.fail) return r.fail;
-    await env.DB.prepare('UPDATE cards SET wallet_at = ? WHERE id = ?').bind(Date.now(), id).run();
-    const file = `${card.name.replace(/[^\w-]+/g, '-').replace(/^-|-$/g, '') || 'card'}.pkpass`;
+    const file = `${c.name.replace(/[^\w-]+/g, '-').replace(/^-|-$/g, '') || 'card'}.pkpass`;
     return new Response(r.bytes, { headers: { 'content-type': 'application/vnd.apple.pkpass', 'content-disposition': `attachment; filename="${file}"`, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
   },
   // Logo ideas from a shop's website: its icons, biggest first.

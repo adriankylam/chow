@@ -5,7 +5,7 @@ import WebKit
 /// It loads the web app bundled in the app (Web/) from chow-app://localhost, and the scheme
 /// handler below sends /api/* to the server with this device's token (the page never sees it).
 @MainActor
-final class WebHost: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
+final class WebHost: NSObject, WKNavigationDelegate, WKScriptMessageHandler, WKScriptMessageHandlerWithReply {
     static let shared = WebHost()
     static let scheme = "chow-app"
     static let origin = URL(string: "chow-app://localhost/")!
@@ -27,6 +27,8 @@ final class WebHost: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
             source: "document.documentElement.dataset.shell = 'ios';",
             injectionTime: .atDocumentStart, forMainFrameOnly: true))
         controller.add(self, name: "chow")
+        // Cards are kept in this iPhone's Keychain only: the page asks for them here.
+        controller.addScriptMessageHandler(self, contentWorld: .page, name: "cards")
         config.userContentController = controller
         let view = WKWebView(frame: .zero, configuration: config)
         view.navigationDelegate = self
@@ -94,17 +96,37 @@ final class WebHost: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
     // Links to other sites open in Safari; the app itself stays on chow-app://.
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
         guard let url = action.request.url else { return .cancel }
-        // A card's Wallet pass: fetch it here and show Wallet's Add sheet.
-        if url.scheme == Self.scheme, url.path.hasPrefix("/api/v1/cards/"), url.path.hasSuffix("/pass"), let link = assets.link {
-            CardTools.addPass(url: url, link: link)
-            return .cancel
-        }
         if url.scheme == Self.scheme || url.scheme == "about" { return .allow }
         if action.targetFrame?.isMainFrame == false { return .cancel }
         if ["http", "https", "mailto", "tel"].contains(url.scheme ?? "") {
             await UIApplication.shared.open(url)
         }
         return .cancel
+    }
+
+    // The page's card store: await window.webkit.messageHandlers.cards.postMessage({ op, ... }).
+    // Cards never leave this iPhone except through iCloud Keychain, and once, unsaved, to be
+    // signed as an Apple Wallet pass.
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage,
+                               replyHandler: @escaping @MainActor @Sendable (Any?, String?) -> Void) {
+        guard let body = message.body as? [String: Any], let op = body["op"] as? String else { return replyHandler(nil, "Bad request") }
+        switch op {
+        case "list":
+            replyHandler(["cards": CardStore.all()], nil)
+        case "put":
+            guard let card = body["card"] as? [String: Any] else { return replyHandler(nil, "No card") }
+            CardStore.put(card) ? replyHandler(["card": card], nil) : replyHandler(nil, "This iPhone couldn't save the card. Try a smaller logo.")
+        case "remove":
+            CardStore.remove(body["id"] as? String ?? "")
+            replyHandler(["ok": true], nil)
+        case "wallet":
+            guard let id = body["id"] as? String, let card = CardStore.get(id) else { return replyHandler(nil, "No such card") }
+            guard let link = assets.link else { return replyHandler(nil, "This iPhone isn't linked") }
+            CardTools.addPass(card: card, link: link)
+            replyHandler(["ok": true], nil)
+        default:
+            replyHandler(nil, "Unknown request")
+        }
     }
 
     // Messages from the page: window.webkit.messageHandlers.chow.postMessage({ type: ... })

@@ -126,22 +126,9 @@ export const MIGRATIONS = [
       time TEXT NOT NULL DEFAULT '08:00', enabled INTEGER NOT NULL DEFAULT 1, last_sent TEXT, created_at INTEGER NOT NULL)`,
     `CREATE INDEX IF NOT EXISTS webhooks_household ON webhooks(household)`,
   ],
-  // 2: the planner: loyalty and membership cards (Apple Wallet passes) and trips (packing
-  // lists, itinerary, share links). Wallet signing keys live in meta (wallet_*).
+  // 2: the planner: trips (packing lists, itinerary, share links). Loyalty cards are kept on
+  // the iPhone only (never here); the Wallet signing key lives in meta (wallet_*).
   [
-    // owner: the person's own card (only they see it), or NULL = everyone in the household.
-    // barcode: code128 | ean13 | qr | pdf417 | aztec | none; code = what the barcode holds
-    // when it differs from the number shown. locations: [{ name, lat, lng }] (Wallet shows the
-    // card on the lock screen near them, at most 10). serial + auth identify the Wallet pass.
-    `CREATE TABLE IF NOT EXISTS cards (
-      id TEXT PRIMARY KEY, household TEXT NOT NULL, owner TEXT, name TEXT NOT NULL,
-      number TEXT NOT NULL DEFAULT '', barcode TEXT NOT NULL DEFAULT 'code128', code TEXT NOT NULL DEFAULT '',
-      color TEXT NOT NULL DEFAULT '#f0a040', fg TEXT NOT NULL DEFAULT '#ffffff', logo TEXT, website TEXT NOT NULL DEFAULT '',
-      member TEXT NOT NULL DEFAULT '', pin TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '', expires TEXT,
-      locations TEXT NOT NULL DEFAULT '[]', serial TEXT NOT NULL, auth TEXT NOT NULL, position REAL NOT NULL DEFAULT 0,
-      wallet_at INTEGER, created_by TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)`,
-    `CREATE INDEX IF NOT EXISTS cards_household ON cards(household, position)`,
-    `CREATE UNIQUE INDEX IF NOT EXISTS cards_serial ON cards(serial)`,
     // A trip. place: { name, lat, lng, country } of the main destination. travellers: names.
     // rev goes up on every change to the trip, its packing list or its plan (one-row polling).
     `CREATE TABLE IF NOT EXISTS trips (

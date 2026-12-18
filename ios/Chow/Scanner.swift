@@ -4,7 +4,7 @@ import Vision
 import PassKit
 
 /// Card tools for the web app: scan a card's barcode with the camera (VisionKit) and add a
-/// card's signed pass to Apple Wallet. The page asks with
+/// card's signed pass to Apple Wallet (the cards themselves are in CardStore). The page asks with
 /// window.webkit.messageHandlers.chow.postMessage({ type: "scan" }) and gets the answer
 /// through window.chowScanned({ value, type }).
 @MainActor
@@ -57,13 +57,17 @@ enum CardTools {
         top.present(nav, animated: true) { try? scanner.startScanning() }
     }
 
-    /// Downloads the card's pass (signed by the server) and shows Wallet's "Add" sheet.
-    static func addPass(url: URL, link: PairLink) {
+    /// Sends the card to the server to be signed (it isn't saved there) and shows Wallet's
+    /// "Add" sheet. Adding it again replaces the copy in Wallet.
+    static func addPass(card: [String: Any], link: PairLink) {
         var parts = URLComponents(url: link.server, resolvingAgainstBaseURL: false)!
-        parts.percentEncodedPath = "/api/app" + url.path.dropFirst("/api".count)
+        parts.percentEncodedPath = "/api/app/v1/cards/pass"
         var req = URLRequest(url: parts.url!)
+        req.httpMethod = "POST"
         req.setValue("Bearer \(link.token)", forHTTPHeaderField: "Authorization")
         req.setValue("1", forHTTPHeaderField: "X-Chow")
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = try? JSONSerialization.data(withJSONObject: ["card": card])
         URLSession.shared.dataTask(with: req) { data, res, _ in
             Task { @MainActor in
                 let ok = (res as? HTTPURLResponse)?.statusCode == 200

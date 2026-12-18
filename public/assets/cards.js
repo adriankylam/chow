@@ -1,15 +1,29 @@
 // Cards: loyalty, membership and library cards with their barcodes, shown big for the
-// checkout, and added to Apple Wallet as a signed pass. The list is kept on this device, so
-// cards open offline too.
+// checkout, and added to Apple Wallet as a signed pass. They are kept only in the iPhone app,
+// in the phone's Keychain (synced to Adrian's other Apple devices by iCloud Keychain), never
+// on the server and never on the website. The page reaches them through the app's "cards"
+// message handler (ios/Chow/WebHost.swift); the server only signs a Wallet pass for a card
+// sent to it, without keeping it.
 import { h, icon, api, toast, fail, dialog, confirm, menu, pickFile } from './ui.js';
-import { kvGet, kvSet } from './store.js';
-import { page, go, state, canIn } from './app.js';
+import { page, go, state } from './app.js';
 import { barcodeSvg } from './barcode.js';
 
 const HOME = { lat: -37.778, lng: 145.017 }; // Fairfield, for "stores near me"
 const COLOURS = ['#f0a040', '#e8573f', '#d6336c', '#7048e8', '#3b6fd8', '#1c7ed6', '#0ca678', '#2f9e44', '#e67700', '#495057', '#212529', '#ffffff'];
 const BARCODES = [['code128', 'Code 128 (most cards)'], ['ean13', 'EAN-13 (13 digits)'], ['qr', 'QR code'], ['pdf417', 'PDF417 (Wallet only)'], ['aztec', 'Aztec (Wallet only)'], ['none', 'No barcode, just the number']];
 const DETECTED = { code_128: 'code128', ean_13: 'ean13', qr_code: 'qr', pdf417: 'pdf417', aztec: 'aztec' };
+
+// The app's Keychain store; missing on the website.
+const store = () => window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.cards;
+export const cardsHere = () => !!store();
+const ask = (msg) => store().postMessage(msg);
+const newCardId = () => [...crypto.getRandomValues(new Uint8Array(12))].map((b) => 'abcdefghijkmnpqrstuvwxyz23456789'[b % 32]).join('');
+
+function onlyInApp(main) {
+  main.replaceChildren(...page('Cards', h('div', { class: 'ch-page' }, h('h1', null, 'Cards'),
+    h('div', { class: 'ch-empty' }, h('p', null, 'Cards are kept only in the Rover iPhone app.'),
+      h('p', { class: 'muted small' }, 'They stay in your iPhone\'s Keychain and sync to your other Apple devices through iCloud Keychain. Rover\'s server and this website never see them.')))));
+}
 
 let walletState = null;
 async function wallet() {
@@ -19,16 +33,8 @@ async function wallet() {
 }
 
 async function loadCards() {
-  const key = `cards:${state.household}`;
-  try {
-    const r = await api('GET', `/api/v1/cards?household=${state.household}`);
-    kvSet(key, r);
-    return r;
-  } catch (e) {
-    const saved = await kvGet(key);
-    if (saved) return { ...saved, offline: true };
-    throw e;
-  }
+  const r = await ask({ op: 'list' });
+  return { cards: (r && r.cards || []).map((c) => ({ ...c, locations: Array.isArray(c.locations) ? c.locations : [] })) };
 }
 
 const masked = (n) => (n && n.replace(/\s+/g, '').length > 6 ? `•••• ${n.replace(/\s+/g, '').slice(-4)}` : n || '');
@@ -36,26 +42,22 @@ const masked = (n) => (n && n.replace(/\s+/g, '').length > 6 ? `•••• ${n
 function tile(c, { big } = {}) {
   return h(big ? 'div' : 'a', { class: `ch-pass${big ? ' big' : ''}`, href: big ? null : `#/cards/${c.id}`, style: { background: c.color, color: c.fg } },
     h('div', { class: 'ch-pass-top' },
-      c.logo ? h('img', { class: 'ch-pass-logo', src: c.logo, alt: '', loading: 'lazy' }) : h('span', { class: 'ch-pass-icon' }, icon('wallet')),
-      c.mine ? null : h('span', { class: 'ch-pass-tag', title: 'Shared with the household' }, icon('users'))),
+      c.logo ? h('img', { class: 'ch-pass-logo', src: c.logo, alt: '', loading: 'lazy' }) : h('span', { class: 'ch-pass-icon' }, icon('wallet'))),
     h('div', { class: 'ch-pass-name' }, c.name),
     big ? null : h('div', { class: 'ch-pass-num' }, masked(c.number)));
 }
 
 export async function renderCards(main) {
+  if (!cardsHere()) { onlyInApp(main); return; }
   const box = h('div');
   const search = h('input', { class: 'ch-input', type: 'search', placeholder: 'Find a card', 'aria-label': 'Find a card', oninput: () => draw() });
   let data = { cards: [] };
   const draw = () => {
     const q = search.value.trim().toLowerCase();
     const list = data.cards.filter((c) => !q || `${c.name} ${c.number} ${c.notes}`.toLowerCase().includes(q));
-    const mine = list.filter((c) => c.mine);
-    const shared = list.filter((c) => !c.mine);
-    const section = (title, cards) => (cards.length ? h('section', null, h('h3', { class: 'ch-pass-head' }, title, h('span', { class: 'muted small' }, ` ${cards.length}`)), h('div', { class: 'ch-passes' }, cards.map((c) => tile(c)))) : null);
     box.replaceChildren(
-      data.offline ? h('p', { class: 'muted small' }, 'Offline: showing the cards saved on this device.') : null,
-      list.length ? null : h('div', { class: 'ch-empty' }, data.cards.length ? 'No card matches.' : h('div', null, h('p', null, 'No cards yet.'), h('p', { class: 'muted small' }, 'Add your loyalty, membership and library cards. Each one can go into Apple Wallet.'))),
-      section('My cards', mine), section('Household cards', shared));
+      list.length ? h('div', { class: 'ch-passes' }, list.map((c) => tile(c))) : h('div', { class: 'ch-empty' }, data.cards.length ? 'No card matches.' : h('div', null, h('p', null, 'No cards yet.'), h('p', { class: 'muted small' }, 'Add your loyalty, membership and library cards. Each one can go into Apple Wallet.'))),
+      h('p', { class: 'muted small' }, 'Kept on this iPhone and in your iCloud Keychain only.'));
   };
   main.replaceChildren(...page('Cards', h('div', { class: 'ch-page' },
     h('div', { class: 'ch-head' }, h('h1', null, 'Cards'), h('span', { class: 'ch-grow' }),
@@ -65,11 +67,12 @@ export async function renderCards(main) {
 }
 
 export async function renderCard(main, { id }) {
+  if (!cardsHere()) { onlyInApp(main); return; }
   let data;
   try { data = await loadCards(); } catch (e) { main.replaceChildren(...page('Card', h('div', { class: 'ch-page' }, h('p', null, e.message)))); return; }
   let c = data.cards.find((x) => x.id === id);
   if (!c) { main.replaceChildren(...page('Card', h('div', { class: 'ch-page' }, h('h1', null, 'Card not found'), h('a', { href: '#/cards' }, 'All cards')))); return; }
-  const canEdit = c.mine || canIn(c.household, 'cook');
+  const canEdit = true;
   const w = await wallet();
   const code = await barcodeSvg(c.barcode, c.code || c.number);
   let showPin = false;
@@ -84,7 +87,12 @@ export async function renderCard(main, { id }) {
     try { await api('POST', '/api/v1/prep', { title: `Renew ${c.name} (expires ${c.expires})`, due: day, project: 'Cards' }); toast(`Added a to-do in Dogear for ${day}`); } catch (e) { fail(e); }
   };
   const walletBtn = w.state === 'ready'
-    ? h('a', { class: 'btn primary ch-wallet-btn', href: `/api/v1/cards/${c.id}/pass`, 'data-pkpass': '1', download: `${c.name}.pkpass` }, icon('wallet'), c.walletAt ? 'Add to Apple Wallet again' : 'Add to Apple Wallet')
+    ? h('button', { type: 'button', class: 'btn primary ch-wallet-btn', onclick: async () => {
+      try {
+        await ask({ op: 'wallet', id: c.id });
+        if (!c.walletAt) { c = { ...c, walletAt: Date.now() }; await ask({ op: 'put', card: c }); }
+      } catch (e) { fail(e); }
+    } }, icon('wallet'), c.walletAt ? 'Add to Apple Wallet again' : 'Add to Apple Wallet')
     : h('span', { class: 'muted small' }, state.me.user.admin ? h('a', { href: '#/settings/wallet' }, 'Set up Apple Wallet') : 'Apple Wallet isn\'t set up yet.');
   main.replaceChildren(...page(c.name, h('div', { class: 'ch-page ch-card-page' },
     h('div', { class: 'ch-head' }, h('a', { class: 'icon-btn', href: '#/cards', 'aria-label': 'All cards' }, icon('left')), h('h1', null, c.name), h('span', { class: 'ch-grow' }),
@@ -93,7 +101,7 @@ export async function renderCard(main, { id }) {
         { label: 'Copy number', icon: 'copy', onclick: () => navigator.clipboard.writeText(c.number).then(() => toast('Copied')) },
         c.expires && state.me.user.admin && state.me.features.dogear ? { label: 'Remind me before it expires', icon: 'task', onclick: remind } : null,
         'sep',
-        { label: 'Delete', icon: 'trash', danger: true, onclick: async () => { if (await confirm('Delete this card?', `"${c.name}" goes from Rover. A copy in Apple Wallet stays until you remove it there.`, { ok: 'Delete', danger: true })) { try { await api('DELETE', `/api/v1/cards/${c.id}`); go('#/cards'); } catch (er) { fail(er); } } } },
+        { label: 'Delete', icon: 'trash', danger: true, onclick: async () => { if (await confirm('Delete this card?', `"${c.name}" goes from Rover. A copy in Apple Wallet stays until you remove it there.`, { ok: 'Delete', danger: true })) { try { await ask({ op: 'remove', id: c.id }); go('#/cards'); } catch (er) { fail(er); } } } },
       ]) }, icon('more')) : null),
     tile(c, { big: true }),
     h('div', { class: 'ch-scan-panel', onclick: (e) => e.currentTarget.classList.toggle('max') , title: 'Tap to make it bigger' },
@@ -106,7 +114,7 @@ export async function renderCard(main, { id }) {
       c.website ? h('div', { class: 'ch-prop' }, h('span', { class: 'muted small' }, 'Website'), h('a', { href: c.website, target: '_blank', rel: 'noopener noreferrer' }, c.website.replace(/^https?:\/\//, ''))) : null,
       c.locations.length ? h('div', { class: 'ch-prop' }, h('span', { class: 'muted small' }, 'Shows on the lock screen near'), h('span', null, c.locations.map((l) => l.name).join(', '))) : null,
       c.notes ? h('p', { class: 'ch-pre' }, c.notes) : null,
-      h('p', { class: 'muted small' }, c.mine ? 'Only you can see this card.' : 'Everyone in the household can see this card.')))));
+      h('p', { class: 'muted small' }, 'Only on your iPhone and in your iCloud Keychain.')))));
 }
 
 // ---------- Add and edit ----------
@@ -118,12 +126,13 @@ function colourRow(value, onPick) {
   return wrap;
 }
 
-// A logo picture -> 256 px PNG on a transparent square, and its main colour.
+// A logo picture -> 160 px PNG on a transparent square (small enough for the Keychain), and
+// its main colour.
 async function toPng(blob) {
   const url = URL.createObjectURL(blob);
   try {
     const img = await new Promise((resolve, reject) => { const i = new Image(); i.onload = () => resolve(i); i.onerror = reject; i.src = url; });
-    const size = 256;
+    const size = 160;
     const cv = document.createElement('canvas');
     cv.width = size; cv.height = size;
     const g = cv.getContext('2d');
@@ -213,12 +222,12 @@ async function findStores(cardName, chosen) {
 }
 
 export async function editCard(c) {
-  const cur = c || { name: '', number: '', barcode: 'code128', code: '', color: '#f0a040', fg: '#ffffff', website: '', member: state.me.user.name || '', pin: '', notes: '', expires: null, locations: [], mine: true, logo: null };
+  const cur = c || { name: '', number: '', barcode: 'code128', code: '', color: '#f0a040', fg: '#ffffff', website: '', member: state.me.user.name || '', pin: '', notes: '', expires: null, locations: [], logo: null };
   const f = { ...cur, locations: [...cur.locations] };
   let logoBlob = null;
   let dropLogo = false;
   const preview = h('div', { class: 'ch-pass-preview' });
-  const drawPreview = () => preview.replaceChildren(tile({ ...f, id: 'x', mine: f.mine, logo: logoBlob ? URL.createObjectURL(logoBlob) : dropLogo ? null : f.logo }, { big: true }));
+  const drawPreview = () => preview.replaceChildren(tile({ ...f, id: 'x', logo: logoBlob ? URL.createObjectURL(logoBlob) : dropLogo ? null : f.logo }, { big: true }));
   const input = (k, attrs = {}) => h('input', { class: 'ch-input', value: f[k] || '', oninput: (e) => { f[k] = e.target.value; drawPreview(); }, ...attrs });
   const name = input('name', { placeholder: 'Flybuys', required: true });
   const number = input('number', { placeholder: 'The number on the card', inputmode: 'text', autocomplete: 'off' });
@@ -230,7 +239,6 @@ export async function editCard(c) {
   const stores = h('span', { class: 'muted small' });
   const drawStores = () => { stores.textContent = f.locations.length ? f.locations.map((l) => l.name).join(', ') : 'None'; };
   drawStores();
-  const mine = h('select', { class: 'ch-select', disabled: c && !c.mine && !canIn(c.household, 'cook') }, [['1', 'Just me'], ['0', 'Everyone in the household']].map(([v, l]) => h('option', { value: v, selected: (f.mine ? '1' : '0') === v }, l)));
 
   const useLogo = async (blob) => {
     try {
@@ -269,15 +277,22 @@ export async function editCard(c) {
     h('div', { class: 'ch-grid2' }, h('label', { class: 'field' }, 'Name on the card', input('member')), h('label', { class: 'field' }, 'Expires', h('input', { class: 'ch-input', type: 'date', value: f.expires || '', onchange: (e) => { f.expires = e.target.value || null; } }))),
     h('label', { class: 'field' }, 'PIN or password (hidden until you tap Show)', input('pin', { autocomplete: 'off' })),
     h('label', { class: 'field' }, 'Notes', h('textarea', { rows: 3, oninput: (e) => { f.notes = e.target.value; } }, f.notes || '')),
-    h('div', { class: 'field' }, 'Stores (lock screen reminders)', h('div', { class: 'ch-row' }, stores, h('button', { type: 'button', class: 'btn small', onclick: async () => { const l = await findStores(f.name, f.locations); if (l) { f.locations = l; drawStores(); } } }, icon('pin'), 'Choose stores'))),
-    h('label', { class: 'field' }, 'Who sees it', mine));
+    h('div', { class: 'field' }, 'Stores (lock screen reminders)', h('div', { class: 'ch-row' }, stores, h('button', { type: 'button', class: 'btn small', onclick: async () => { const l = await findStores(f.name, f.locations); if (l) { f.locations = l; drawStores(); } } }, icon('pin'), 'Choose stores'))));
   const ok = await dialog(c ? 'Edit card' : 'Add a card', content, [{ label: 'Cancel', value: null }, { label: c ? 'Save' : 'Add', primary: true, value: true, check: () => { if (!f.name.trim()) { toast('Give the card a name'); return false; } return true; } }], { wide: true });
   if (!ok) return null;
-  const payload = { name: f.name, number: f.number, barcode: f.barcode, code: f.code, color: f.color, fg: f.fg, website: f.website, member: f.member, pin: f.pin, notes: f.notes, expires: f.expires, locations: f.locations, mine: mine.value === '1', household: state.household };
+  const toDataUrl = (blob) => new Promise((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.onerror = reject; r.readAsDataURL(blob); });
   try {
-    let saved = c ? (await api('PUT', `/api/v1/cards/${c.id}`, payload)).card : (await api('POST', '/api/v1/cards', payload)).card;
-    if (logoBlob) saved = (await api('PUT', `/api/v1/cards/${saved.id}/image`, logoBlob, { type: 'image/png' })).card;
-    else if (dropLogo && c && c.logo) saved = (await api('DELETE', `/api/v1/cards/${saved.id}/image`)).card;
+    const all = c ? [] : (await loadCards()).cards;
+    const logo = logoBlob ? await toDataUrl(logoBlob) : dropLogo ? null : (c && c.logo) || null;
+    const saved = {
+      ...(c || {}), id: c ? c.id : newCardId(), name: f.name.trim(), number: f.number, barcode: f.barcode, code: f.code, color: f.color, fg: f.fg,
+      website: f.website && !/^https?:\/\//i.test(f.website) ? `https://${f.website}` : f.website, member: f.member, pin: f.pin, notes: f.notes,
+      expires: f.expires, locations: f.locations, logo,
+      position: c ? c.position : all.reduce((m, x) => Math.max(m, Number(x.position) || 0), 0) + 1,
+      createdAt: c ? c.createdAt : Date.now(), updatedAt: Date.now(),
+    };
+    if (saved.barcode === 'ean13' && !/^\d{12,13}$/.test(saved.code || saved.number)) saved.barcode = 'code128';
+    await ask({ op: 'put', card: saved });
     toast(c ? 'Saved' : 'Card added');
     return saved;
   } catch (e) { fail(e); return null; }

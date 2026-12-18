@@ -85,7 +85,7 @@ async function walletTab(body) {
   body.replaceChildren(
     card('Apple Wallet passes',
       w.state === 'ready'
-        ? h('div', null, h('p', null, w.expired ? 'The certificate has expired. Make a new signing request below.' : 'Ready. Every card has an Add to Apple Wallet button.'),
+        ? h('div', null, h('p', null, w.expired ? 'The certificate has expired. Make a new signing request below.' : 'Ready. Every card in the iPhone app has an Add to Apple Wallet button.'),
           h('p', { class: 'muted small' }, `Pass Type ID ${w.passTypeId} · team ${w.teamId} · certificate expires ${new Date(w.expires).toLocaleDateString()}`))
         : h('p', { class: 'muted' }, w.state === 'csr' ? 'Waiting for Apple\'s certificate (step 3).' : 'Not set up yet. It takes about five minutes, once.')),
     steps,

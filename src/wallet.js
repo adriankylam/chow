@@ -7,7 +7,8 @@
 //      Create Certificate) and gives Rover the pass.cer that Apple returns.
 //   3. Rover checks the certificate matches its key, fetches Apple's WWDR G4 intermediate (or
 //      takes an uploaded copy), checks Apple signed it, and keeps both.
-// Then GET /api/v1/cards/:id/pass is a signed .pkpass. Changing a card and adding it again
+// Then the iPhone POSTs a card to /api/v1/cards/pass and gets a signed .pkpass (the card is
+// not saved here). Changing a card and adding it again
 // replaces the copy in Wallet (same serial number).
 
 import { json, error } from './lib/http.js';
@@ -79,7 +80,7 @@ function rgb(hex, fallback) {
   return `rgb(${parseInt(m[1], 16)}, ${parseInt(m[2], 16)}, ${parseInt(m[3], 16)})`;
 }
 
-export function passJson(card, { passTypeId, teamId, origin }) {
+export function passJson(card, { passTypeId, teamId, hasLogo = false }) {
   const code = card.code || card.number;
   const fields = (list) => list.filter((f) => f.value);
   const p = {
@@ -100,11 +101,10 @@ export function passJson(card, { passTypeId, teamId, origin }) {
       backFields: fields([
         { key: 'notes', label: 'Notes', value: card.notes },
         { key: 'website', label: 'Website', value: card.website },
-        { key: 'chow', label: 'Edit this card', value: `${origin}/#/cards/${card.id}` },
       ]),
     },
   };
-  if (!card.logo) p.logoText = card.name;
+  if (!hasLogo) p.logoText = card.name;
   if (card.barcode && FORMATS[card.barcode] && code) {
     const b = { format: FORMATS[card.barcode], message: code, messageEncoding: 'iso-8859-1', altText: card.number || code };
     p.barcodes = [b];
@@ -121,13 +121,13 @@ const sha1hex = async (b) => [...new Uint8Array(await crypto.subtle.digest('SHA-
 async function bytesOf(res) { return res && res.ok ? new Uint8Array(await res.arrayBuffer()) : null; }
 const isPng = (b) => b && b.length > 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47;
 
-export async function buildPass(env, card, origin) {
+// card: the cleaned card from the phone (with id and serial); logo: PNG bytes or null.
+export async function buildPass(env, card, { logo = null } = {}) {
   const s = await signer(env);
   if (!s) return { fail: error(409, 'wallet_not_set_up', 'Apple Wallet isn\'t set up yet. Adrian can set it up in Settings > Wallet.') };
   const enc = new TextEncoder();
-  const files = [{ name: 'pass.json', data: enc.encode(JSON.stringify(passJson(card, { passTypeId: s.passTypeId, teamId: s.teamId, origin }))) }];
-  const logo = card.logo ? await env.FILES.get(card.logo).then((o) => (o ? o.arrayBuffer() : null)).then((b) => (b ? new Uint8Array(b) : null)) : null;
-  const appIcon = await bytesOf(await env.ASSETS.fetch(new Request(`${origin}/icons/icon-192.v3.png`)).catch(() => null));
+  const files = [{ name: 'pass.json', data: enc.encode(JSON.stringify(passJson(card, { passTypeId: s.passTypeId, teamId: s.teamId, hasLogo: isPng(logo) }))) }];
+  const appIcon = await bytesOf(await env.ASSETS.fetch(new Request('https://assets.local/icons/icon-192.v3.png')).catch(() => null));
   const icon = isPng(logo) ? logo : isPng(appIcon) ? appIcon : null;
   if (icon) { files.push({ name: 'icon.png', data: icon }, { name: 'icon@2x.png', data: icon }); }
   if (isPng(logo)) files.push({ name: 'logo.png', data: logo }, { name: 'logo@2x.png', data: logo });

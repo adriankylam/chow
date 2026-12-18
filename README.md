@@ -17,10 +17,13 @@ It is also the household's planner for the less-everyday things:
   attached files; routes and times between stops (Google Routes, transit included) with live
   PTV departures for Victorian stations; weather, exchange rate and public holidays for the
   destination; read-only share links (`/share/trip/#token`) with a calendar feed.
-- **Cards** (`#/cards`): loyalty, membership and library cards, yours or the household's, with
-  a big barcode for the checkout (Code 128, EAN-13 and QR drawn on the page, so it works
-  offline), logos found from the shop's website, and **Add to Apple Wallet**: the Worker signs
-  the pass itself (src/wallet.js, WebCrypto, no packages). Set up once in Settings > Apple
+- **Cards** (`#/cards`, **iPhone app only**): loyalty, membership and library cards with a big
+  barcode for the checkout (Code 128, EAN-13 and QR drawn on the page, so it works offline),
+  logos found from the shop's website, and **Add to Apple Wallet**. The cards are kept only in
+  the iPhone's Keychain, synced by iCloud Keychain (`ios/Chow/CardStore.swift`): never in D1,
+  never on the website. To make a Wallet pass the app sends the one card to
+  `POST /api/v1/cards/pass`; the Worker signs it (src/wallet.js, WebCrypto, no packages) and
+  keeps nothing (the PIN never goes in the pass). Set up once in Settings > Apple
   Wallet: Rover makes the signing request, Apple returns the certificate.
 
 ## Outside services (all optional)

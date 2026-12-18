@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { freshEnv, client } from './helpers.js';
 import { newKeyPair, makeCert, parseCert, derFrom, read, children, oidString, OID, toB64 } from '../src/asn1.js';
 import { acceptCert, passJson } from '../src/wallet.js';
-import { iconLinks, cleanCard } from '../src/cards.js';
+import { iconLinks, cleanCard, pngFrom } from '../src/cards.js';
 import { tripIcs } from '../src/trips.js';
 import { outRoute, summarise, staticMapUrl } from '../src/travel.js';
 import { packingList, STARTER } from '../public/assets/packing.js';
@@ -38,47 +38,29 @@ async function fakeApple(env, api, passTypeId = 'pass.com.adrianlam.chow') {
   return { cert, wwdr };
 }
 
-test('cards: mine vs household, edit rights, EAN fallback', async () => {
+test('cards: the server keeps none; it only cleans and signs what the phone sends', async () => {
   const env = freshEnv();
   const api = client(env);
-  const r = await api('POST', '/api/v1/cards', { name: 'Flybuys', number: '6008 9412 3456', barcode: 'ean13', color: '#0055AA' });
-  assert.equal(r.status, 201);
-  assert.equal(r.data.card.barcode, 'code128'); // spaces: not 12-13 digits
-  assert.equal(r.data.card.mine, true);
-  const shared = (await api('POST', '/api/v1/cards', { name: 'RACV', number: '3081234567890', barcode: 'ean13', mine: false })).data.card;
-  assert.equal(shared.barcode, 'ean13');
-  assert.equal(shared.mine, false);
-  const list = (await api('GET', '/api/v1/cards')).data.cards;
-  assert.deepEqual(list.map((c) => c.name).sort(), ['Flybuys', 'RACV']);
-  const put = await api('PUT', `/api/v1/cards/${shared.id}`, { notes: 'Roadside: 13 11 11', locations: [{ name: 'Ikea Richmond', lat: -37.82, lng: 145.0 }, { lat: 'x' }] });
-  assert.equal(put.data.card.notes, 'Roadside: 13 11 11');
-  assert.equal(put.data.card.locations.length, 1);
+  assert.equal((await api('GET', '/api/v1/cards')).status, 404);
+  assert.equal((await api('POST', '/api/v1/cards', { name: 'Flybuys' })).status, 404);
+  assert.equal(cleanCard({ name: 'Flybuys', number: '6008 9412 3456', barcode: 'ean13' }).barcode, 'code128'); // spaces: not 12-13 digits
+  assert.equal(cleanCard({ number: '3081234567890', barcode: 'ean13' }).barcode, 'ean13');
   assert.equal(cleanCard({ website: 'ikea.com.au' }).website, 'https://ikea.com.au');
-  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
-  const up = await api('PUT', `/api/v1/cards/${shared.id}/image`, png, { 'content-type': 'image/png' });
-  assert.equal(up.status, 200);
-  assert.match(up.data.card.logo, /\/image\?v=/);
-  assert.equal((await api('DELETE', `/api/v1/cards/${shared.id}`)).status, 200);
-  assert.equal((await api('GET', `/api/v1/cards/${shared.id}`)).status, 404);
-});
-
-test('cards: someone else never sees my own cards', async () => {
-  const env = freshEnv();
-  const api = client(env);
-  await api('GET', '/api/v1/me');
-  await env.COLLAR.invite({ email: 'cook@example.com', scope: 'home', role: 'cook' });
-  const mine = (await api('POST', '/api/v1/cards', { name: 'Qantas FF', number: '123' })).data.card;
-  const other = client(env, 'cook@example.com');
-  const res = await other('GET', `/api/v1/cards/${mine.id}`);
-  assert.ok(res.status === 404 || res.status === 403, `got ${res.status}`);
+  assert.equal(JSON.parse(cleanCard({ locations: [{ name: 'Ikea Richmond', lat: -37.82, lng: 145.0 }, { lat: 'x' }] }).locations).length, 1);
+  const png = 'data:image/png;base64,' + btoa(String.fromCharCode(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3));
+  assert.equal(pngFrom(png)[1], 0x50);
+  assert.equal(pngFrom('data:image/jpeg;base64,AAAA'), null);
+  assert.equal(pngFrom('https://example.com/x.png'), null);
+  const tables = (await env.DB.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all()).results.map((t) => t.name);
+  assert.ok(!tables.includes('cards'), 'no cards table');
 });
 
 test('wallet: set up with a signing request, then a signed .pkpass', async () => {
   const env = freshEnv();
   const api = client(env);
   assert.equal((await api('GET', '/api/v1/wallet')).data.state, 'none');
-  const card = (await api('POST', '/api/v1/cards', { name: 'Ikea Family', number: '6275980123456789', barcode: 'qr', member: 'Adrian', expires: '2027-06-30' })).data.card;
-  assert.equal((await api('GET', `/api/v1/cards/${card.id}/pass`)).data.code, 'wallet_not_set_up');
+  const card = { id: 'k7Gq2', name: 'Ikea Family', number: '6275980123456789', barcode: 'qr', member: 'Adrian', expires: '2027-06-30', pin: 'p9z9' };
+  assert.equal((await api('POST', '/api/v1/cards/pass', { card })).data.code, 'wallet_not_set_up');
 
   const { cert, wwdr } = await fakeApple(env, api);
   // A certificate for some other key is refused.
@@ -96,9 +78,9 @@ test('wallet: set up with a signing request, then a signed .pkpass', async () =>
   assert.equal(ok.data.passTypeId, 'pass.com.adrianlam.chow');
   assert.equal(ok.data.teamId, 'TEAM123456');
 
-  const res = await api('GET', `/api/v1/cards/${card.id}/pass`);
+  const res = await api('POST', '/api/v1/cards/pass', { card });
   assert.equal(res.headers.get('content-type'), 'application/vnd.apple.pkpass');
-  const raw = await (await import('../src/worker.js')).handle(new Request(`http://localhost/api/v1/cards/${card.id}/pass`, { headers: { 'x-chow': '1' } }), env, { waitUntil() {} });
+  const raw = await (await import('../src/worker.js')).handle(new Request('http://localhost/api/v1/cards/pass', { method: 'POST', headers: { 'x-chow': '1', 'content-type': 'application/json' }, body: JSON.stringify({ card }) }), env, { waitUntil() {} });
   const files = unzip(new Uint8Array(await raw.arrayBuffer()));
   assert.deepEqual(Object.keys(files).sort(), ['manifest.json', 'pass.json', 'signature']);
   const pass = JSON.parse(new TextDecoder().decode(files['pass.json']));
@@ -107,6 +89,8 @@ test('wallet: set up with a signing request, then a signed .pkpass', async () =>
   assert.equal(pass.barcodes[0].format, 'PKBarcodeFormatQR');
   assert.equal(pass.barcodes[0].message, '6275980123456789');
   assert.equal(pass.logoText, 'Ikea Family');
+  assert.equal(pass.serialNumber, 'k7Gq2');
+  assert.ok(!JSON.stringify(pass).includes('p9z9'), 'the PIN never goes into the pass');
   const manifest = JSON.parse(new TextDecoder().decode(files['manifest.json']));
   const sha1 = async (b) => [...new Uint8Array(await crypto.subtle.digest('SHA-1', b))].map((x) => x.toString(16).padStart(2, '0')).join('');
   assert.equal(manifest['pass.json'], await sha1(files['pass.json']));
@@ -133,7 +117,7 @@ test('wallet: set up with a signing request, then a signed .pkpass', async () =>
 });
 
 test('pass.json: colours, EAN as Code 128, locations, no barcode for "none"', () => {
-  const p = passJson({ id: 'c1', serial: 's1', name: 'RACV', number: '3081234567890', barcode: 'ean13', code: '', color: '#0055aa', fg: '#ffffff', member: '', notes: '', website: '', expires: null, locations: '[{"name":"Ikea","lat":-37.8,"lng":145}]', logo: null }, { passTypeId: 'pass.x', teamId: 'T', origin: 'https://chow.adrianlam.com' });
+  const p = passJson({ id: 'c1', serial: 's1', name: 'RACV', number: '3081234567890', barcode: 'ean13', code: '', color: '#0055aa', fg: '#ffffff', member: '', notes: '', website: '', expires: null, locations: '[{"name":"Ikea","lat":-37.8,"lng":145}]', logo: null }, { passTypeId: 'pass.x', teamId: 'T' });
   assert.equal(p.backgroundColor, 'rgb(0, 85, 170)');
   assert.equal(p.barcodes[0].format, 'PKBarcodeFormatCode128');
   assert.equal(p.locations[0].relevantText, 'RACV at Ikea');
