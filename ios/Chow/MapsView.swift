@@ -13,6 +13,8 @@ struct MapsView: View {
     @State private var camera: MapCameraPosition = .userLocation(fallback: .region(MKCoordinateRegion(
         center: CLLocationCoordinate2D(latitude: -37.7783, longitude: 145.0167), latitudinalMeters: 3000, longitudinalMeters: 3000)))
     @State private var query = ""
+    @FocusState private var searching: Bool
+    @State private var feature: MapFeature?
     @State private var results: [MKMapItem] = []
     @State private var saved: [SavedPlace] = []
     @State private var selected: Place?
@@ -58,7 +60,7 @@ struct MapsView: View {
     }
 
     private var map: some View {
-        Map(position: $camera) {
+        Map(position: $camera, selection: $feature) {
             UserAnnotation()
             ForEach(saved.filter { $0.lat != nil }) { p in
                 Marker(p.list == "_home" ? "Home" : p.list == "_work" ? "Work" : p.name,
@@ -75,6 +77,14 @@ struct MapsView: View {
         .mapStyle(satellite ? .hybrid(elevation: .realistic, pointsOfInterest: .all, showsTraffic: traffic)
                             : .standard(elevation: .realistic, pointsOfInterest: .all, showsTraffic: traffic))
         .mapControls { MapUserLocationButton(); MapCompass(); MapScaleView() }
+        // Tap a shop, station or landmark on the map: its card, with directions.
+        .onChange(of: feature) { _, f in
+            guard let f else { return }
+            searching = false
+            selected = Place(name: f.title ?? "Place", address: "", coordinate: f.coordinate)
+            feature = nil
+        }
+        .simultaneousGesture(TapGesture().onEnded { if searching { searching = false } })
         .overlay(alignment: .bottomTrailing) {
             Menu {
                 Toggle("Satellite", isOn: $satellite)
@@ -88,14 +98,21 @@ struct MapsView: View {
 
     private var searchBar: some View {
         VStack(spacing: 8) {
+            HStack(spacing: 10) {
             HStack {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                TextField("Search places", text: $query).submitLabel(.search)
-                    .onSubmit { completer.clear(); Task { await search(query) } }
+                TextField("Search places", text: $query).submitLabel(.search).focused($searching)
+                    .onSubmit { completer.clear(); searching = false; Task { await search(query) } }
                     .onChange(of: query) { _, q in completer.update(q, near: here.location) }
                 if !query.isEmpty { Button { query = ""; results = []; completer.clear() } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) } }
             }
             .padding(12).background(.thickMaterial, in: Capsule())
+                if searching || !query.isEmpty {
+                    // Leave search: hide the keyboard and the suggestions.
+                    Button("Cancel") { searching = false; query = ""; results = []; completer.clear() }
+                        .padding(.horizontal, 12).padding(.vertical, 10).background(.thickMaterial, in: Capsule())
+                }
+            }
             if !suggestions.isEmpty || !completer.items.isEmpty { suggestList }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack {
@@ -121,11 +138,11 @@ struct MapsView: View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(suggestions) { p in
                 suggestRow("heart.fill", p.list == "_home" ? "Home" : p.list == "_work" ? "Work" : p.name, p.address ?? "") {
-                    completer.clear(); query = p.name; open(p)
+                    completer.clear(); searching = false; query = p.name; open(p)
                 }
             }
             ForEach(completer.items.prefix(6), id: \.self) { c in
-                suggestRow("mappin", c.title, c.subtitle) { completer.clear(); query = c.title; Task { await choose(c) } }
+                suggestRow("mappin", c.title, c.subtitle) { completer.clear(); searching = false; query = c.title; Task { await choose(c) } }
             }
         }
         .padding(6).background(.thickMaterial, in: RoundedRectangle(cornerRadius: 16))
@@ -206,9 +223,9 @@ struct MapsView: View {
     private func directions(to place: Place, mode: String) async {
         route = nil; transit = []; transitLine = []
         if mode == "transit" {
-            guard let link = session.link, let from = here.location?.coordinate else { problem = "Turn on location to get transit routes."; return }
+            guard let link = session.link, let from = here.location?.coordinate else { problem = "Turn on location to get public transport routes."; return }
             do { transit = try await APIClient(link: link).transit(from: (from.latitude, from.longitude), to: (place.coordinate.latitude, place.coordinate.longitude)) }
-            catch { problem = "No transit routes: \(error.localizedDescription)" }
+            catch { problem = "No public transport routes: \(error.localizedDescription)" }
             if let first = transit.first { transitLine = first.polyline.map(Polyline.decode) ?? [] }
             return
         }
@@ -241,7 +258,7 @@ private struct PlaceSheet: View {
     let onTransitPick: (TransitRoute) -> Void
     let onStart: () -> Void
     let onSave: (String) async -> Void
-    @State private var mode = "walk"
+    @State private var mode = "drive"
     @State private var busy = false
 
     var body: some View {
@@ -252,7 +269,7 @@ private struct PlaceSheet: View {
                     if !place.address.isEmpty { Text(place.address).foregroundStyle(.secondary) }
                 }
                 Picker("How", selection: $mode) {
-                    Text("Walk").tag("walk"); Text("Drive").tag("drive"); Text("Transit").tag("transit")
+                    Text("Car").tag("drive"); Text("Public transport").tag("transit"); Text("Walk").tag("walk")
                 }
                 .pickerStyle(.segmented)
                 .onChange(of: mode) { _, m in Task { busy = true; await onDirections(m); busy = false } }
@@ -284,7 +301,7 @@ private struct PlaceSheet: View {
                 }
             }
             if !transit.isEmpty {
-                Section("Transit") {
+                Section("Public transport") {
                     ForEach(transit) { r in
                         Button { onTransitPick(r) } label: {
                             VStack(alignment: .leading, spacing: 6) {

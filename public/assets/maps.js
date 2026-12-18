@@ -16,7 +16,7 @@ const STYLES = {
 };
 const HOME_AT = { lat: -37.7783, lng: 145.0167 }; // Fairfield, until Home is set.
 const CHIPS = [['Coffee', 'coffee', 'glass'], ['Food', 'restaurants', 'chef'], ['Stations', 'train station', 'train'], ['Supermarket', 'supermarket', 'cart'], ['Pharmacy', 'pharmacy', 'plus']];
-const MODES = [['transit', 'Transit', 'train'], ['drive', 'Drive', 'car'], ['walk', 'Walk', 'users'], ['bike', 'Cycle', 'route']];
+const MODES = [['drive', 'Car', 'car'], ['transit', 'Public transport', 'train'], ['walk', 'Walk', 'users'], ['bike', 'Cycle', 'route']];
 const PTV_TYPE = { HEAVY_RAIL: 0, RAIL: 0, COMMUTER_TRAIN: 0, SUBWAY: 0, TRAM: 1, LIGHT_RAIL: 1, BUS: 2, INTERCITY_BUS: 2 };
 
 let lib = null;
@@ -403,7 +403,7 @@ export async function renderMaps(main) {
 
   // ----- Directions -----
   async function directions(from, to) {
-    let mode = prefs.mode || 'transit';
+    let mode = prefs.mode || 'drive';
     let when = 'now';
     from = from || home() || null;
     const fromBtn = h('button', { type: 'button', class: 'ch-mfield' });
