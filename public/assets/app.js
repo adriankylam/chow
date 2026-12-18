@@ -1,4 +1,4 @@
-// Rover web app: start-up, side bar and routes. Each screen lives in its own module and
+// Satchel web app: start-up, side bar and routes. Each screen lives in its own module and
 // exports render(main, params).
 import { h, icon, api, toast, whenSignedOut, closeMenus, fail } from './ui.js';
 import { lib, loadLocal, sync, onChange, pendingLists, flushList } from './store.js';
@@ -149,10 +149,10 @@ async function boot() {
     import('./store.js').then((m) => m.kvSet('me', state.me));
   } catch (e) {
     if (e.code === 'not_invited' || e.code === 'not_set_up' || e.code === 'token_rejected' || e.code === 'collar_down') {
-      main.replaceChildren(h('div', { class: 'ch-page' }, h('h1', null, e.code === 'not_invited' ? 'You\'re not in yet' : 'Rover can\'t open'), h('p', null, e.message)));
+      main.replaceChildren(h('div', { class: 'ch-page' }, h('h1', null, e.code === 'not_invited' ? 'You\'re not in yet' : 'Satchel can\'t open'), h('p', null, e.message)));
       return;
     }
-    if (!cachedMe) { main.replaceChildren(h('div', { class: 'ch-page' }, h('h1', null, 'Rover is offline'), h('p', null, 'Connect once to download your recipes to this device.'))); return; }
+    if (!cachedMe) { main.replaceChildren(h('div', { class: 'ch-page' }, h('h1', null, 'Satchel is offline'), h('p', null, 'Connect once to download your recipes to this device.'))); return; }
     state.me = cachedMe;
   }
   const p = state.me.user.prefs || {};
@@ -180,4 +180,4 @@ async function boot() {
   import('./plan.js').then((m) => m.keepWeekOffline && m.keepWeekOffline()).catch(() => null);
 }
 
-boot().catch((e) => { console.error(e); toast(e.message || 'Rover could not start'); });
+boot().catch((e) => { console.error(e); toast(e.message || 'Satchel could not start'); });

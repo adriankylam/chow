@@ -1,4 +1,4 @@
-// Rover (was Chow; the Worker, database and repo keep the name chow): recipes, meal plans,
+// Satchel (was Chow; the Worker, database and repo keep the name chow): recipes, meal plans,
 // shopping lists, trips and cards for Adrian's households.
 // A Worker with static assets, behind Cloudflare Access. public/ is an app shell with nothing
 // private in it; all data goes through /api/v1, which the Worker refuses unless Access signed
@@ -45,7 +45,7 @@
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["ChowClock"] }],
   // Time spent per person (src/lib/timespent.js), read by Kennel.
   "analytics_engine_datasets": [{ "binding": "TIME", "dataset": "app_time" }],
-  // Per-person API limit. Namespace ids are unique across Adrian's apps (50xx = Rover).
+  // Per-person API limit. Namespace ids are unique across Adrian's apps (50xx = Satchel).
   "ratelimits": [
     { "name": "API_LIMIT", "namespace_id": "5001", "simple": { "limit": 600, "period": 60 } }
   ],

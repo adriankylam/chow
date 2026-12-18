@@ -1,4 +1,4 @@
-// People and roles. Recipes are shared by everyone in Rover; meal plans and shopping lists
+// People and roles. Recipes are shared by everyone in Satchel; meal plans and shopping lists
 // belong to a household. Roles per household (Collar scope = household id, '*' = all):
 //   viewer   reads recipes, the household's meal plan and lists
 //   cook     also ticks off and adds to lists, plans meals, rates, comments, "made it"

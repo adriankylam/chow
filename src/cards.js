@@ -99,7 +99,7 @@ export const cardRoutes = {
     } catch { /* the site may block Workers: still try /favicon.ico */ }
     return json({ icons: iconLinks(html, base) }, { cache: 'private, max-age=3600' });
   },
-  // A picture from the web, passed through (the page's CSP only loads pictures from Rover).
+  // A picture from the web, passed through (the page's CSP only loads pictures from Satchel).
   'GET /api/v1/cards-logo': async (req, env, ctx, p, url) => {
     const u = okUrl(url.searchParams.get('u'));
     if (!u) return error(400, 'bad_url', 'Not a picture address');

@@ -26,7 +26,7 @@ export function cleanSettings(s = {}, cur = {}) {
 export const tz = (h) => (h && h.settings && h.settings.timezone) || 'Australia/Melbourne';
 
 function inviteText(origin, name, household, role) {
-  return `Hi${name ? ` ${name}` : ''}! I've added you to our ${household} household on Rover, our recipe and meal planning app, as ${ROLE_LABELS[role].toLowerCase()}.\n\nOpen ${origin}/ and sign in with this email address (you'll get a one-time code by email).`;
+  return `Hi${name ? ` ${name}` : ''}! I've added you to our ${household} household on Satchel, our recipe and meal planning app, as ${ROLE_LABELS[role].toLowerCase()}.\n\nOpen ${origin}/ and sign in with this email address (you'll get a one-time code by email).`;
 }
 
 const collarFail = (r) => error(r.status && r.status < 500 ? r.status : 502, r.code || 'collar', r.error || 'The people service didn\'t answer');
@@ -61,7 +61,7 @@ export const householdRoutes = {
   },
 
   'POST /api/v1/households': async (req, env, ctx) => {
-    if (!ctx.user.admin) return error(403, 'not_allowed', 'Only Rover\'s admin can add households');
+    if (!ctx.user.admin) return error(403, 'not_allowed', 'Only Satchel\'s admin can add households');
     const b = await body(req);
     const name = clean(b.name, 80);
     if (!name) return error(400, 'name', 'Give it a name');
@@ -85,9 +85,9 @@ export const householdRoutes = {
     return json({ id, name, settings });
   },
   'DELETE /api/v1/households/:id': async (req, env, ctx, { id }) => {
-    if (!ctx.user.admin) return error(403, 'not_allowed', 'Only Rover\'s admin can remove households');
+    if (!ctx.user.admin) return error(403, 'not_allowed', 'Only Satchel\'s admin can remove households');
     const all = await households(env);
-    if (all.length < 2) return error(409, 'last', 'Rover needs at least one household');
+    if (all.length < 2) return error(409, 'last', 'Satchel needs at least one household');
     const other = all.find((h) => h.id !== id);
     await env.DB.batch([
       env.DB.prepare('UPDATE recipes SET household = ? WHERE household = ?').bind(other.id, id),
@@ -262,7 +262,7 @@ export async function sendWebhook(env, w, now = Date.now()) {
   const h = (await households(env)).find((x) => x.id === w.household);
   const day = localDay(tz(h), now);
   try {
-    const res = await fetch(w.url, { method: 'POST', headers: { 'content-type': 'application/json', 'user-agent': 'Rover webhook' }, body: JSON.stringify(await webhookPayload(env, w.household, day)) });
+    const res = await fetch(w.url, { method: 'POST', headers: { 'content-type': 'application/json', 'user-agent': 'Satchel webhook' }, body: JSON.stringify(await webhookPayload(env, w.household, day)) });
     return res.status;
   } catch { return 0; }
 }

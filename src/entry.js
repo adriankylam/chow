@@ -1,4 +1,4 @@
-// Rover for Adrian's other Workers, over service bindings (RPC, nothing on the internet):
+// Satchel for Adrian's other Workers, over service bindings (RPC, nothing on the internet):
 //   ChowHome   the adrianlam.com home dashboard "Meals" card and Kennel's health card:
 //              services: [{ binding: "CHOW", service: "chow", entrypoint: "ChowHome" }]
 //   ChowSave   Paws' "Save recipe" button: saveFromUrl({ url, email })
@@ -29,7 +29,7 @@ async function run(env, fn) {
     return { ok: true, ...r };
   } catch (err) {
     console.error('chow rpc', err && err.stack || err);
-    return { ok: false, status: 503, code: 'unavailable', error: 'Rover could not read its database right now' };
+    return { ok: false, status: 503, code: 'unavailable', error: 'Satchel could not read its database right now' };
   }
 }
 
@@ -71,7 +71,7 @@ export class ChowHome extends WorkerEntrypoint {
   }
 }
 
-// Dogear's Shopping tab. Dogear lets only its owner reach this binding, so it acts as Rover's owner.
+// Dogear's Shopping tab. Dogear lets only its owner reach this binding, so it acts as Satchel's owner.
 export class ChowShop extends WorkerEntrypoint {
   lists() { return run(this.env, () => shopLists(this.env)); }
   list(id) { return run(this.env, () => shopList(this.env, id)); }

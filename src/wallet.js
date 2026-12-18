@@ -1,11 +1,11 @@
 // Apple Wallet passes for cards, signed here with WebCrypto (no packages, no Mac needed).
 //
 // Setting up (Settings > Wallet, admin only), once:
-//   1. Rover makes a key pair and a certificate signing request (CSR). The private key stays in
-//      Rover's database (meta wallet_key) and never leaves the Worker.
+//   1. Satchel makes a key pair and a certificate signing request (CSR). The private key stays in
+//      Satchel's database (meta wallet_key) and never leaves the Worker.
 //   2. Adrian uploads the CSR on developer.apple.com (Identifiers > Pass Type IDs > the ID >
-//      Create Certificate) and gives Rover the pass.cer that Apple returns.
-//   3. Rover checks the certificate matches its key, fetches Apple's WWDR G4 intermediate (or
+//      Create Certificate) and gives Satchel the pass.cer that Apple returns.
+//   3. Satchel checks the certificate matches its key, fetches Apple's WWDR G4 intermediate (or
 //      takes an uploaded copy), checks Apple signed it, and keeps both.
 // Then the iPhone POSTs a card to /api/v1/cards/pass and gets a signed .pkpass (the card is
 // not saved here). Changing a card and adding it again
@@ -52,7 +52,7 @@ export async function acceptCert(env, certInput, wwdrInput, fetcher = fetch) {
   if (!m.wallet_key) return { fail: error(409, 'no_key', 'Make the signing request first') };
   let cert;
   try { cert = parseCert(derFrom(certInput)); } catch { return { fail: error(400, 'bad_cert', 'That isn\'t a certificate file. Use the pass.cer Apple gave you.') }; }
-  if (!sameBytes(cert.spki, fromB64(m.wallet_spki))) return { fail: error(400, 'wrong_key', 'That certificate was made for a different signing request. Use the request Rover made, or make a new one.') };
+  if (!sameBytes(cert.spki, fromB64(m.wallet_spki))) return { fail: error(400, 'wrong_key', 'That certificate was made for a different signing request. Use the request Satchel made, or make a new one.') };
   if (!cert.subject[OID_UID] || !/^pass\./.test(cert.subject[OID_UID])) return { fail: error(400, 'not_pass', 'That isn\'t a Pass Type ID certificate') };
   let wwdrDer = null;
   if (wwdrInput) { try { wwdrDer = derFrom(wwdrInput); } catch { wwdrDer = null; } }
@@ -62,7 +62,7 @@ export async function acceptCert(env, certInput, wwdrInput, fetcher = fetch) {
       if (res.ok) wwdrDer = new Uint8Array(await res.arrayBuffer());
     } catch { wwdrDer = null; }
   }
-  if (!wwdrDer) return { fail: error(502, 'wwdr', `Rover couldn't download Apple's WWDR G4 certificate. Download it from ${WWDR_URL} and add it here too.`) };
+  if (!wwdrDer) return { fail: error(502, 'wwdr', `Satchel couldn't download Apple's WWDR G4 certificate. Download it from ${WWDR_URL} and add it here too.`) };
   let wwdr;
   try { wwdr = parseCert(wwdrDer); } catch { return { fail: error(400, 'bad_wwdr', 'The Apple WWDR file isn\'t a certificate') }; }
   if (!(await signedBy(cert, wwdr))) return { fail: error(400, 'not_apple', 'That certificate wasn\'t signed by Apple\'s WWDR G4 certificate') };
@@ -143,7 +143,7 @@ export const walletRoutes = {
   'GET /api/v1/wallet': async (req, env) => json(await walletState(env)),
   // Step 1: a new key and signing request (replaces any earlier key).
   'POST /api/v1/wallet/csr': async (req, env, ctx) => {
-    if (!ctx.user.admin) return error(403, 'not_allowed', 'Only Rover\'s admin can set up Apple Wallet');
+    if (!ctx.user.admin) return error(403, 'not_allowed', 'Only Satchel\'s admin can set up Apple Wallet');
     const keys = await newKeyPair();
     const pkcs8 = new Uint8Array(await crypto.subtle.exportKey('pkcs8', keys.privateKey));
     const spki = new Uint8Array(await crypto.subtle.exportKey('spki', keys.publicKey));
@@ -156,7 +156,7 @@ export const walletRoutes = {
   },
   // Step 2: Apple's certificate, as base64 (the page reads the .cer file); wwdr optional.
   'POST /api/v1/wallet/cert': async (req, env, ctx) => {
-    if (!ctx.user.admin) return error(403, 'not_allowed', 'Only Rover\'s admin can set up Apple Wallet');
+    if (!ctx.user.admin) return error(403, 'not_allowed', 'Only Satchel\'s admin can set up Apple Wallet');
     const b = await body(req);
     if (!b.cert) return error(400, 'cert', 'Add the certificate file');
     const dec = (x) => (/-----BEGIN/.test(x) ? String(x) : fromB64(String(x)));
@@ -164,7 +164,7 @@ export const walletRoutes = {
     return r.fail || json(r.state);
   },
   'DELETE /api/v1/wallet': async (req, env, ctx) => {
-    if (!ctx.user.admin) return error(403, 'not_allowed', 'Only Rover\'s admin can do that');
+    if (!ctx.user.admin) return error(403, 'not_allowed', 'Only Satchel\'s admin can do that');
     await env.DB.prepare(`DELETE FROM meta WHERE key IN (${KEYS.map(() => '?').join(',')})`).bind(...KEYS).run();
     return json({ state: 'none' });
   },

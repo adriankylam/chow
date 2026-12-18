@@ -168,7 +168,7 @@ export function tripIcs(trip, stops, { origin = ORIGIN, stamp = new Date() } = {
   const tz = t.place.tz;
   const dt = (day, time) => (time ? `${tz ? `;TZID=${tz}` : ''}:${day.replace(/-/g, '')}T${time.replace(':', '')}00` : `;VALUE=DATE:${day.replace(/-/g, '')}`);
   const now = stamp.toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
-  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Rover//Trips//EN', 'CALSCALE:GREGORIAN', `X-WR-CALNAME:${icsText(t.name)}`];
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Satchel//Trips//EN', 'CALSCALE:GREGORIAN', `X-WR-CALNAME:${icsText(t.name)}`];
   if (t.start) {
     lines.push('BEGIN:VEVENT', `UID:trip-${t.id}@chow`, `DTSTAMP:${now}`, `DTSTART;VALUE=DATE:${t.start.replace(/-/g, '')}`, `DTEND;VALUE=DATE:${nextDay(t.end || t.start).replace(/-/g, '')}`, `SUMMARY:${icsText(t.name)}`);
     if (t.place.name) lines.push(`LOCATION:${icsText(t.place.name)}`);
@@ -294,7 +294,7 @@ export const tripRoutes = {
     await bump(env, id);
     return json({ items: await itemsOf(env, id) });
   },
-  // "Still to buy" items -> a Rover shopping list.
+  // "Still to buy" items -> a Satchel shopping list.
   'POST /api/v1/trips/:id/to-list': async (req, env, ctx, { id }) => {
     const { trip, fail } = await tripFor(env, ctx, id, 'cook');
     if (fail) return fail;

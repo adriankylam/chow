@@ -1,11 +1,11 @@
-// Imports, done in the browser: read the file, turn it into Rover rows, send them in batches to
+// Imports, done in the browser: read the file, turn it into Satchel rows, send them in batches to
 // POST /api/v1/import/batch, then upload pictures one by one.
 //
 // Mealie: the backup zip from Mealie's Settings > Backups (database.json + data/recipes/<id>/...).
 // The converter is tolerant: it looks for each table under the names Mealie has used, and
 // for columns by several names, so backups from Mealie 1.x, 2.x and 3.x all work.
 // Others: Paprika (.paprikarecipes), Tandoor (export zip), Nextcloud Cookbook (zip of
-// folders with recipe.json), Plan to Eat (CSV), a Rover export (JSON), and any recipe web
+// folders with recipe.json), Plan to Eat (CSV), a Satchel export (JSON), and any recipe web
 // pages or schema.org JSON files (Recipe Keeper, Copy Me That and many more save these).
 import { openZip, gunzip, isZip, isGzip } from './zip.js';
 import { fromSchema, findRecipe, recipeFromHtml } from './schemaorg.js';
@@ -421,7 +421,7 @@ export async function readImport(file, progress = () => {}) {
     if (draft.imageUrl) b.images.push({ recipe: r.id, url: draft.imageUrl });
     return b;
   }
-  throw new Error('Rover doesn\'t know that kind of file yet');
+  throw new Error('Satchel doesn\'t know that kind of file yet');
 }
 
 // One JSON recipe (schema.org, or a Tandoor recipe.json) -> { recipe, imageUrl } or null.

@@ -17,7 +17,7 @@ async function load() {
     if (!res.ok) throw new Error(d.error || 'This link has expired');
   } catch (e) { main.replaceChildren(h('h1', null, 'Trip not found'), h('p', { class: 'muted' }, e.message)); return; }
   const t = d.trip;
-  document.title = `${t.name} · Rover`;
+  document.title = `${t.name} · Satchel`;
   const byDay = new Map();
   for (const s of d.stops) { const k = s.day || ''; if (!byDay.has(k)) byDay.set(k, []); byDay.get(k).push(s); }
   const days = [...byDay.keys()].sort((a, b) => (a || '9').localeCompare(b || '9'));

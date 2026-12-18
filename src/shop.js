@@ -1,7 +1,7 @@
 // Shopping lists for Dogear's Shopping tab (ChowShop in src/entry.js), over a service
-// binding. Dogear only lets its owner reach this, so it acts as Rover's owner and sees
+// binding. Dogear only lets its owner reach this, so it acts as Satchel's owner and sees
 // every household's lists. Items change through the same functions as the web app,
-// so lists.rev goes up and open Rover pages pick the change up.
+// so lists.rev goes up and open Satchel pages pick the change up.
 
 import { households } from './util.js';
 import { outList, itemsOf, addItems, editItem, addWords, bump } from './lists.js';
@@ -40,7 +40,7 @@ export async function shopRev(env, id) {
   return l ? { rev: l.rev } : { err: [404, 'not_found', 'No such list'] };
 }
 
-// "2 kg potatoes" -> an item, the way Rover's own add box reads it.
+// "2 kg potatoes" -> an item, the way Satchel's own add box reads it.
 export async function shopAdd(env, id, text) {
   const words = clean(text, 300);
   if (!words) return { err: [400, 'empty', 'Type something to add'] };

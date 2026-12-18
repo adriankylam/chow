@@ -97,7 +97,7 @@ export async function renderTrips(main) {
 async function allTemplates() {
   let saved = [];
   try { saved = (await api('GET', `/api/v1/pack-templates?household=${state.household}`)).templates; } catch { /* offline */ }
-  return [{ id: 'starter', name: 'Rover\'s starter list', items: STARTER }, ...saved];
+  return [{ id: 'starter', name: 'Satchel\'s starter list', items: STARTER }, ...saved];
 }
 
 async function weatherFor(place, start, end) {

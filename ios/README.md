@@ -19,7 +19,7 @@ screens where a phone needs to be quick.
   `window.webkit.messageHandlers.cards.postMessage({ op })` (list, put, remove, wallet). "Scan
   the barcode" opens the iPhone's scanner (VisionKit, `Scanner.swift`) and "Add to Apple
   Wallet" sends that one card to the server to be signed (not saved) and shows Wallet's Add
-  sheet. Signing out of Rover leaves the cards on the phone.
+  sheet. Signing out of Satchel leaves the cards on the phone.
 - **Recipes** is the full web app in a web view (`WebHost.swift`), served from
   `chow-app://localhost`, with `/api/v1/*` passed to the server with the device token. The page
   never sees the token. Cooking mode, the meal planner, cookbooks and settings all live there.

@@ -66,7 +66,7 @@ async function photoFromSource(env, sourceUrl) {
   // The page's share picture only counts on a page that really has the recipe: a site that turns
   // importers away answers with a page whose share picture is its logo.
   const real = draft && (draft.ingredientLines.length || draft.steps.length);
-  if (!real) return { code: 'blocked', error: 'The site didn\'t show Rover the recipe (it may block importers)' };
+  if (!real) return { code: 'blocked', error: 'The site didn\'t show Satchel the recipe (it may block importers)' };
   const found = [draft.imageUrl, pageBasics(html).image].filter(Boolean);
   const images = [...new Set(found.map((u) => { try { return new URL(u, final).href; } catch { return null; } }).filter(Boolean))].filter((u) => !LOGO.test(u));
   if (!images.length) return { code: 'no_photo', error: 'The recipe\'s page has no photo' };

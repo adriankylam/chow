@@ -1,5 +1,5 @@
-/* Rover. Colours, font, radius and shadow come from the shared stylesheet (var(--mini-*));
-   status colours are Rover's own. */
+/* Satchel. Colours, font, radius and shadow come from the shared stylesheet (var(--mini-*));
+   status colours are Satchel's own. */
 *, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
 :root {
@@ -180,7 +180,7 @@ kbd { font: 11px/1 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 2px 
 .ch-kv dd { margin: 0; }
 .ch-empty { padding: 20px; text-align: center; color: var(--mini-muted); }
 
-/* ================= Rover ================= */
+/* ================= Satchel ================= */
 .ch-scrim { display: none; }
 @media (max-width: 860px) { body.side-open .ch-scrim { display: block; } }
 .ch-select { font: 14px/1.3 var(--mini-font); color: var(--mini-text); background: var(--mini-surface); border: 1px solid var(--mini-line); border-radius: 8px; padding: 6px 8px; }

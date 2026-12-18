@@ -2,7 +2,7 @@ import Foundation
 import Security
 
 /// The loyalty cards live only here: one Keychain item per card, synced to Adrian's other
-/// Apple devices by iCloud Keychain (end-to-end encrypted), never on Rover's server. Each
+/// Apple devices by iCloud Keychain (end-to-end encrypted), never on Satchel's server. Each
 /// item holds the card as the web app's JSON (logo included as a small PNG data URL).
 enum CardStore {
     static let service = "com.adrianlam.chow.cards"
@@ -53,7 +53,7 @@ enum CardStore {
         guard status == errSecItemNotFound else { return false }
         q[kSecAttrSynchronizable as String] = kCFBooleanTrue
         q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
-        q[kSecAttrLabel as String] = "Rover card"
+        q[kSecAttrLabel as String] = "Satchel card"
         q[kSecValueData as String] = data
         return SecItemAdd(q as CFDictionary, nil) == errSecSuccess
     }

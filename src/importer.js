@@ -1,5 +1,5 @@
 // Bulk import, used by the Mealie backup import and the other-app imports. The browser reads
-// the export file, turns it into Rover rows (public/assets/importers.js) and sends them here in
+// the export file, turns it into Satchel rows (public/assets/importers.js) and sends them here in
 // batches. Ids from the source are kept (Mealie ids are UUIDs), so running an import again
 // updates what came across before instead of doubling it.
 

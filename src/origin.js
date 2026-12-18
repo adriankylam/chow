@@ -1,6 +1,6 @@
 // Where the app lives. It was Chow at chow.adrianlam.com until 18 Dec 2026; that address still
 // answers (the iPhone app, Home Assistant and old links use it) and sends page visits here.
-export const ORIGIN = 'https://rover.adrianlam.com';
+export const ORIGIN = 'https://satchel.adrianlam.com';
 export const OLD_HOSTS = new Set(['chow.adrianlam.com']);
 
 // The address to put in links made for this request: the new one when the old one was used.
