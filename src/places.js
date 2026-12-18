@@ -40,8 +40,8 @@ export const placeRoutes = {
     if (!household) return error(403, 'not_allowed', 'You need to be a cook in this household to save places');
     const c = cleanPlace(b);
     if (!c.name) return error(400, 'bad_request', 'Give the place a name');
-    // Home and Work hold one place each.
-    if (c.list === '_home' || c.list === '_work') await env.DB.prepare('DELETE FROM saved_places WHERE household = ? AND list = ?').bind(household, c.list).run();
+    // Home, Work, Gym and School hold one place each.
+    if (['_home', '_work', '_gym', '_school'].includes(c.list)) await env.DB.prepare('DELETE FROM saved_places WHERE household = ? AND list = ?').bind(household, c.list).run();
     const id = newId();
     const t = Date.now();
     await env.DB.prepare('INSERT INTO saved_places (id, household, list, place_id, name, address, lat, lng, note, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')

@@ -16,6 +16,7 @@ import { tripRoutes, tripPublicRoutes } from './trips.js';
 import { travelRoutes } from './travel.js';
 import { placeRoutes } from './places.js';
 import { flightRoutes, flightPublicRoutes } from './flights.js';
+import { liveRoutes, livePublicRoutes } from './live.js';
 import { mealsAhead } from './entry.js';
 import { body, clean, need, pickHousehold, DAY_RE } from './util.js';
 import { BASE_UNITS } from '../public/assets/ingredients.js';
@@ -79,6 +80,7 @@ export function makeApi() {
     ...travelRoutes,
     ...placeRoutes,
     ...flightRoutes,
+    ...liveRoutes,
     ...inboxRoutes,
   });
 }
@@ -94,6 +96,7 @@ async function shareRow(env, tok) {
 export const publicApi = router({
   ...tripPublicRoutes,
   ...flightPublicRoutes,
+  ...livePublicRoutes,
   'GET /api/public/share/:token': async (req, env, ctx, { token }) => {
     const row = await shareRow(env, token);
     if (!row) return error(404, 'not_found', 'This link has expired or was removed');
