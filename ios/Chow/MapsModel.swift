@@ -84,7 +84,7 @@ struct Filters: Equatable {
 struct Trip: Equatable {
     var stops: [Place]
     var mode = "drive"
-    var avoidTolls = false
+    var avoidTolls = true   // Adrian: avoid tolls by default
     var avoidHighways = false
     var prefer = ""
     var only: Set<String> = []
@@ -96,6 +96,8 @@ struct Trip: Equatable {
 @MainActor
 final class MapsModel: ObservableObject {
     @Published var results: [Place] = []
+    /// The results are places along the route: tapping one adds it as a stop.
+    @Published var alongResults = false
     @Published var saved: [SavedPlace] = []
     @Published var selected: Place?
     @Published var problem: String?
@@ -161,6 +163,7 @@ final class MapsModel: ObservableObject {
         guard !q.isEmpty else { return }
         problem = nil
         lastQuery = q
+        alongResults = false
         remember(q)
         let area = around ?? region
         searchedRegion = area
@@ -240,6 +243,7 @@ final class MapsModel: ObservableObject {
                 return sample.contains { $0.distance(from: at) < 600 }
             }.map(Place.init)
             lastQuery = ""
+            alongResults = true
             if results.isEmpty { problem = "No \(chip.title.lowercased()) close to this route." }
         } catch { problem = "No \(chip.title.lowercased()) close to this route." }
     }
@@ -313,6 +317,7 @@ final class MapsModel: ObservableObject {
         t.stops.insert(p, at: max(0, t.stops.count - 1))
         trip = t
         selected = nil
+        if alongResults { results.removeAll { $0.id == p.id } }
         Task { await route() }
     }
 
@@ -330,7 +335,7 @@ final class MapsModel: ObservableObject {
         Task { await route() }
     }
 
-    func endTrip() { trip = nil; legs = []; alternatives = []; transit = []; transitLine = []; parkRide = [] }
+    func endTrip() { alongResults = false; trip = nil; legs = []; alternatives = []; transit = []; transitLine = []; parkRide = [] }
 
     /// Drive to a train station, park, then the train (PTV stations, Google times).
     func findParkRide() async {

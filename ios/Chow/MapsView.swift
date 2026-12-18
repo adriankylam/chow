@@ -137,7 +137,9 @@ struct MapsView: View {
                 }
                 ForEach(model.results) { p in
                     Annotation(p.name, coordinate: p.coordinate) {
-                        dot(p.rating.map { _ in "star.fill" } ?? "mappin", .red) { model.select(p) }
+                        dot(model.alongResults ? "plus" : p.rating.map { _ in "star.fill" } ?? "mappin", .red) {
+                            if model.alongResults && model.trip != nil { model.addStop(p); model.problem = "\(p.name) added as a stop." } else { model.select(p) }
+                        }
                     }
                 }
                 if let pin {
