@@ -1,3 +1,28 @@
 # Chow
 
 Recipes, meal plans and shopping lists for the household.
+
+It is also the household's planner for the less-everyday things:
+
+- **Trips** (`#/trips`): a packing list made from a template and the trip's nights, people,
+  activities and weather (Open-Meteo forecast, or last year's weather for later trips), ticked
+  once to go and again to come home, with "still to buy" items sent to a shopping list; a
+  day-by-day plan of flights, trains, stays, activities and notes with booking references and
+  attached files; routes and times between stops (Google Routes, transit included) with live
+  PTV departures for Victorian stations; weather, exchange rate and public holidays for the
+  destination; read-only share links (`/share/trip/#token`) with a calendar feed.
+- **Cards** (`#/cards`): loyalty, membership and library cards, yours or the household's, with
+  a big barcode for the checkout (Code 128, EAN-13 and QR drawn on the page, so it works
+  offline), logos found from the shop's website, and **Add to Apple Wallet**: the Worker signs
+  the pass itself (src/wallet.js, WebCrypto, no packages). Set up once in Settings > Apple
+  Wallet: Chow makes the signing request, Apple returns the certificate.
+
+## Outside services (all optional)
+
+| Secret | Used for | Without it |
+| --- | --- | --- |
+| `GOOGLE_MAPS_KEY` | Place search, routes with times, the trip map (Places API (New), Routes API, Maps Static API), called only by the Worker | Destinations are found with Open-Meteo; no routes or map |
+| `PTV_DEVID`, `PTV_KEY` | Live departures for Victorian train, tram and bus stops in a route | No live departures |
+
+Weather (Open-Meteo), holidays (Nager.Date) and exchange rates (Frankfurter) need no key.
+Kennel can pause maps calls with the `chow:maps` flag.

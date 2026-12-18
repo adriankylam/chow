@@ -38,7 +38,7 @@ export const householdRoutes = {
     return json({
       user: { email: ctx.user.email, name: ctx.user.name, admin: ctx.user.admin, prefs: ctx.user.prefs, owner: ownerEmail(env) === ctx.user.email },
       households: mine, roles: ROLES, roleLabels: ROLE_LABELS, device: !!ctx.device,
-      features: { ai: !!env.AI, webhooks: !!env.CLOCK, dogear: !!env.DOGEAR },
+      features: { ai: !!env.AI, webhooks: !!env.CLOCK, dogear: !!env.DOGEAR, maps: !!env.GOOGLE_MAPS_KEY, ptv: !!(env.PTV_DEVID && env.PTV_KEY) },
     });
   },
   'PUT /api/v1/me': async (req, env, ctx) => {

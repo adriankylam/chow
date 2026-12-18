@@ -3,12 +3,13 @@
 # recipes come from /api/v1 behind Cloudflare Access. Scripts only from this site. Inline style
 # attributes are allowed (sizes, label colours), style elements are not. Pictures are served
 # from this site (R2 via /api/v1/files); data: and blob: are for previews before upload.
+# The camera is allowed for this site only, to scan a card's barcode (Cards).
 /*
   Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self' https://adrianlam.com; style-src-attr 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; frame-src https://adrianlam.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
   X-Robots-Tag: noindex, nofollow
-  Permissions-Policy: camera=(), microphone=(), geolocation=(), interest-cohort=()
+  Permissions-Policy: camera=(self), microphone=(), geolocation=(), interest-cohort=()
   Cross-Origin-Opener-Policy: same-origin
   Cache-Control: no-cache, no-transform
 

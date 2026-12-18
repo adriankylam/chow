@@ -23,10 +23,17 @@ const ROUTES = [
   [/^\/finder$/, () => import('./books.js').then((m) => m.renderFinder), () => ({})],
   [/^\/organise(?:\/(\w+))?$/, () => import('./organise.js').then((m) => m.renderOrganise), (m) => ({ tab: m[1] || 'categories' })],
   [/^\/timeline$/, () => import('./books.js').then((m) => m.renderTimeline), () => ({})],
+  [/^\/cards$/, () => import('./cards.js').then((m) => m.renderCards), () => ({})],
+  [/^\/cards\/([^/]+)$/, () => import('./cards.js').then((m) => m.renderCard), (m) => ({ id: m[1] })],
+  [/^\/trips$/, () => import('./trips.js').then((m) => m.renderTrips), () => ({})],
+  [/^\/trips\/([^/]+)(?:\/(plan|packing|info))?$/, () => import('./trips.js').then((m) => m.renderTrip), (m) => ({ id: m[1], tab: m[2] || null })],
   [/^\/settings(?:\/(\w+))?$/, () => import('./settings.js').then((m) => m.renderSettings), (m) => ({ tab: m[1] || 'account' })],
 ];
 
 const NAV = [
+  ['Trips', '#/trips', 'plane'],
+  ['Cards', '#/cards', 'wallet'],
+  'sep',
   ['Recipes', '#/', 'book'],
   ['Favourites', '#/favourites', 'heart'],
   ['Meal planner', '#/plan', 'calendar'],
@@ -61,7 +68,9 @@ export async function savePrefs(p) {
 function renderSide() {
   const body = side.querySelector('.ch-side-body');
   const path = location.hash.slice(1) || '/';
-  const links = NAV.map(([label, href, ic]) => {
+  const links = NAV.map((n) => {
+    if (n === 'sep') return h('div', { class: 'ch-nav-sep' });
+    const [label, href, ic] = n;
     const p = href.slice(1);
     const on = p === '/' ? path === '/' || path.startsWith('/r/') : path.startsWith(p);
     return h('a', { class: `ch-nav${on ? ' on' : ''}`, href }, icon(ic), h('span', null, label));
@@ -161,6 +170,8 @@ async function boot() {
     else if (e.key === 'n' && !e.ctrlKey && canAny('editor')) { e.preventDefault(); go('#/new'); }
     else if (e.key === 'p' && !e.ctrlKey) { e.preventDefault(); go('#/plan'); }
     else if (e.key === 'l' && !e.ctrlKey) { e.preventDefault(); go('#/lists'); }
+    else if (e.key === 't' && !e.ctrlKey) { e.preventDefault(); go('#/trips'); }
+    else if (e.key === 'c' && !e.ctrlKey) { e.preventDefault(); go('#/cards'); }
   });
   for (const id of await pendingLists()) flushList(id).catch(() => null);
   // Keep this week's planned recipes for offline cooking.

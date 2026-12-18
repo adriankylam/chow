@@ -13,6 +13,10 @@ screens where a phone needs to be quick.
   item in words with its aisle), grouped by aisle in the list's aisle order. One tap ticks an
   item; a quick-add field at the top; it checks the list's revision every 6 seconds while open,
   so two people can shop from one list.
+- **Trips** and **Cards** are the web app's trip planner and cards, in the same web view (each
+  tab remembers where it was). On Cards, "Scan the barcode" opens the iPhone's scanner
+  (VisionKit, `Scanner.swift`) and "Add to Apple Wallet" shows Wallet's own Add sheet for the
+  pass the server signed.
 - **Recipes** is the full web app in a web view (`WebHost.swift`), served from
   `chow-app://localhost`, with `/api/v1/*` passed to the server with the device token. The page
   never sees the token. Cooking mode, the meal planner, cookbooks and settings all live there.

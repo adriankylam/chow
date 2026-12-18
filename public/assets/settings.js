@@ -11,6 +11,7 @@ const TABS = [
   ['phones', 'Phones'],
   ['api', 'Home Assistant and API'],
   ['webhooks', 'Webhooks'],
+  ['wallet', 'Apple Wallet'],
   ['import', 'Import'],
   ['export', 'Export'],
 ];
@@ -20,14 +21,14 @@ const card = (title, ...kids) => h('section', { class: 'ch-card ch-set' }, title
 
 export async function renderSettings(main, { tab }) {
   const owner = canIn(state.household, 'owner');
-  const tabs = TABS.filter(([id]) => (['webhooks', 'import'].includes(id) ? owner : true));
+  const tabs = TABS.filter(([id]) => (['webhooks', 'import'].includes(id) ? owner : id === 'wallet' ? state.me.user.admin : true));
   if (!tabs.some((t) => t[0] === tab)) tab = 'account';
   const body = h('div');
   main.replaceChildren(...page('Settings', h('div', { class: 'ch-page' },
     h('div', { class: 'ch-head' }, h('h1', null, 'Settings')),
     h('nav', { class: 'ch-tabs' }, tabs.map(([id, label]) => h('a', { href: `#/settings/${id}`, class: id === tab ? 'on' : '' }, label))),
     body)));
-  const fn = { account, household, members, phones, api: apiTab, webhooks, import: importTab, export: exportTab }[tab];
+  const fn = { account, household, members, phones, api: apiTab, webhooks, wallet: walletTab, import: importTab, export: exportTab }[tab];
   try { await fn(body); } catch (e) { body.replaceChildren(h('p', { class: 'muted' }, e.message)); }
 }
 
@@ -51,6 +52,45 @@ async function account(body) {
       h('p', { class: 'muted small' }, 'Chow keeps a copy of your recipes on this device so it opens fast and works offline.'),
       h('button', { type: 'button', class: 'btn', onclick: async () => { await kvClear(); toast('Cleared. Reloading…'); setTimeout(() => location.reload(), 600); } }, 'Clear the copy on this device')),
     card('Keys', h('p', { class: 'muted small' }, '/ search · n new recipe · p planner · l shopping lists · in cook mode: ← → steps, space starts a timer')));
+}
+
+// ---------- Apple Wallet ----------
+
+async function walletTab(body) {
+  const w = await api('GET', '/api/v1/wallet');
+  const readB64 = async (file) => { const b = new Uint8Array(await file.arrayBuffer()); let s = ''; for (const x of b) s += String.fromCharCode(x); return btoa(s); };
+  const makeCsr = async () => {
+    if (w.state !== 'none' && !(await confirm('Start again?', 'A new signing request replaces the key Chow has now. Passes already in Wallet keep working, but new ones need the new certificate.', { ok: 'Start again', danger: true }))) return;
+    try { const r = await api('POST', '/api/v1/wallet/csr'); download('Chow.certSigningRequest', r.csr, 'application/pkcs10'); walletTab(body); } catch (e) { fail(e); }
+  };
+  const certInput = h('input', { type: 'file', accept: '.cer,.crt,.pem,application/pkix-cert' });
+  const wwdrInput = h('input', { type: 'file', accept: '.cer,.crt,.pem,application/pkix-cert' });
+  const upload = async () => {
+    if (!certInput.files[0]) { toast('Choose the pass.cer file first'); return; }
+    try {
+      const payload = { cert: await readB64(certInput.files[0]) };
+      if (wwdrInput.files[0]) payload.wwdr = await readB64(wwdrInput.files[0]);
+      await api('POST', '/api/v1/wallet/cert', payload);
+      toast('Apple Wallet is ready');
+      walletTab(body);
+    } catch (e) { fail(e); }
+  };
+  const steps = card('Set up',
+    h('ol', { class: 'ch-setup-steps' },
+      h('li', null, h('button', { type: 'button', class: 'btn primary', onclick: makeCsr }, icon('download'), w.state === 'none' ? 'Make a signing request' : 'Make a new signing request'), h('span', { class: 'muted small' }, ' Chow keeps the private key in its database. Only the request is downloaded.')),
+      h('li', null, 'On ', h('a', { href: 'https://developer.apple.com/account/resources/identifiers/list/passTypeId', target: '_blank', rel: 'noopener noreferrer' }, 'Apple Developer > Identifiers > Pass Type IDs'), ', make an ID such as pass.com.adrianlam.chow (if you haven\'t), open it and choose Create Certificate. Upload Chow.certSigningRequest, then download the certificate (pass.cer).'),
+      h('li', null, field('Apple\'s certificate (pass.cer)', certInput),
+        h('details', null, h('summary', { class: 'muted small' }, 'Only if Chow can\'t download Apple\'s intermediate certificate'), field('Apple WWDR G4 certificate (AppleWWDRCAG4.cer from apple.com/certificateauthority)', wwdrInput)),
+        h('button', { type: 'button', class: 'btn primary', disabled: w.state === 'none', onclick: upload }, icon('upload'), 'Check and save'))));
+  body.replaceChildren(
+    card('Apple Wallet passes',
+      w.state === 'ready'
+        ? h('div', null, h('p', null, w.expired ? 'The certificate has expired. Make a new signing request below.' : 'Ready. Every card has an Add to Apple Wallet button.'),
+          h('p', { class: 'muted small' }, `Pass Type ID ${w.passTypeId} · team ${w.teamId} · certificate expires ${new Date(w.expires).toLocaleDateString()}`))
+        : h('p', { class: 'muted' }, w.state === 'csr' ? 'Waiting for Apple\'s certificate (step 3).' : 'Not set up yet. It takes about five minutes, once.')),
+    steps,
+    w.state !== 'none' ? card('Turn off', h('p', { class: 'muted small' }, 'Removes the key and certificate from Chow. Cards stay; passes already in Wallet stay too.'),
+      h('button', { type: 'button', class: 'btn danger', onclick: async () => { if (await confirm('Remove Apple Wallet set-up?', 'New passes can\'t be made until you set it up again.', { ok: 'Remove', danger: true })) { await api('DELETE', '/api/v1/wallet').catch(fail); walletTab(body); } } }, 'Remove')) : null);
 }
 
 // ---------- Household ----------

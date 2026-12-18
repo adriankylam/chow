@@ -14,6 +14,8 @@ final class WebHost: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
     private let assets = WebAssets()
     weak var session: Session?
     private var loaded = false
+    /// A route asked for before the page first loaded.
+    private var pending: String?
 
     private func makeWebView() -> WKWebView {
         let config = WKWebViewConfiguration()
@@ -48,15 +50,23 @@ final class WebHost: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
         assets.link = link
         if !loaded {
             loaded = true
-            webView.load(URLRequest(url: Self.origin))
+            webView.load(URLRequest(url: pending.flatMap { URL(string: $0, relativeTo: Self.origin) } ?? Self.origin))
+            pending = nil
         }
     }
 
     /// Shows a route such as "#/r/<slug>" in the web app.
     func show(route: String) {
         let hash = route.hasPrefix("#") ? route : "#/\(route)"
+        guard loaded else { pending = hash; return }
         if webView.url == nil { webView.load(URLRequest(url: URL(string: hash, relativeTo: Self.origin)!)); return }
         webView.evaluateJavaScript("location.hash = \(Self.jsString(hash))")
+    }
+
+    /// The web app's current route ("#/trips/..."), to come back to it later.
+    var currentRoute: String? {
+        guard let f = webView.url?.fragment, !f.isEmpty else { return nil }
+        return "#" + f
     }
 
     /// Clears the bundled page's stored recipes and starts fresh (after signing out).
@@ -84,6 +94,11 @@ final class WebHost: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
     // Links to other sites open in Safari; the app itself stays on chow-app://.
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
         guard let url = action.request.url else { return .cancel }
+        // A card's Wallet pass: fetch it here and show Wallet's Add sheet.
+        if url.scheme == Self.scheme, url.path.hasPrefix("/api/v1/cards/"), url.path.hasSuffix("/pass"), let link = assets.link {
+            CardTools.addPass(url: url, link: link)
+            return .cancel
+        }
         if url.scheme == Self.scheme || url.scheme == "about" { return .allow }
         if action.targetFrame?.isMainFrame == false { return .cancel }
         if ["http", "https", "mailto", "tel"].contains(url.scheme ?? "") {
@@ -100,6 +115,12 @@ final class WebHost: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
             session?.signOut(reason: nil)
         case "haptic":
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        case "scan":
+            CardTools.scan { [weak self] value, type in
+                let answer: Any = value.map { ["value": $0, "type": type ?? "code128"] } ?? NSNull()
+                let json = (try? JSONSerialization.data(withJSONObject: [answer])).flatMap { String(data: $0, encoding: .utf8) } ?? "[null]"
+                self?.webView.evaluateJavaScript("window.chowScanned && window.chowScanned(\(json)[0])")
+            }
         default:
             break
         }
