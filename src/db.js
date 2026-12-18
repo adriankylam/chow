@@ -172,6 +172,44 @@ export const MIGRATIONS = [
       created_by TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)`,
     `CREATE INDEX IF NOT EXISTS saved_places_household ON saved_places(household, list)`,
   ],
+  // 4: Flight log (Flights pages). from_airport / to_airport: a copy of the airport
+  // { icao, iata, name, city, country, lat, lng, tz }; from_code / to_code: its IATA code (else
+  // ICAO). All times are UTC ISO: departs / arrives (gate, actual or as booked), *_sched and
+  // takeoff / landing for the detailed timetable. passengers: [{ name, seat, seatNo, seatClass,
+  // reason, custom }]. track: R2 key of the flown path; track_km its length; manual_km typed in.
+  // custom: values of the household's custom fields. source: 'satchel' or the import it came
+  // from; source_key stops the same flight coming in twice.
+  [
+    `CREATE TABLE IF NOT EXISTS flights (
+      id TEXT PRIMARY KEY, household TEXT NOT NULL, day TEXT NOT NULL, precision TEXT NOT NULL DEFAULT 'day',
+      from_airport TEXT, to_airport TEXT, from_code TEXT NOT NULL DEFAULT '', to_code TEXT NOT NULL DEFAULT '',
+      departs TEXT, arrives TEXT, dep_sched TEXT, arr_sched TEXT, takeoff_sched TEXT, takeoff_actual TEXT, landing_sched TEXT, landing_actual TEXT,
+      dep_terminal TEXT NOT NULL DEFAULT '', dep_gate TEXT NOT NULL DEFAULT '', arr_terminal TEXT NOT NULL DEFAULT '', arr_gate TEXT NOT NULL DEFAULT '',
+      minutes INTEGER, distance_km INTEGER, manual_km INTEGER, track TEXT, track_km INTEGER,
+      airline TEXT NOT NULL DEFAULT '', airline_code TEXT NOT NULL DEFAULT '', flight_no TEXT NOT NULL DEFAULT '',
+      aircraft TEXT NOT NULL DEFAULT '', aircraft_code TEXT NOT NULL DEFAULT '', reg TEXT NOT NULL DEFAULT '', pnr TEXT NOT NULL DEFAULT '',
+      passengers TEXT NOT NULL DEFAULT '[]', trip TEXT, note TEXT NOT NULL DEFAULT '', custom TEXT NOT NULL DEFAULT '{}',
+      source TEXT NOT NULL DEFAULT 'satchel', source_key TEXT NOT NULL,
+      created_by TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)`,
+    `CREATE INDEX IF NOT EXISTS flights_household ON flights(household, day)`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS flights_source ON flights(household, source_key)`,
+    // Custom fields on flights (scope 'flight') or on each passenger ('passenger').
+    // type: text, long, number, bool, date, select, multi, airport, airline, aircraft.
+    `CREATE TABLE IF NOT EXISTS flight_fields (
+      id TEXT PRIMARY KEY, household TEXT NOT NULL, scope TEXT NOT NULL DEFAULT 'flight', key TEXT NOT NULL, label TEXT NOT NULL,
+      type TEXT NOT NULL DEFAULT 'text', required INTEGER NOT NULL DEFAULT 0, options TEXT NOT NULL DEFAULT '[]', def TEXT,
+      rules TEXT NOT NULL DEFAULT '{}', position REAL NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS flight_fields_key ON flight_fields(household, scope, key)`,
+    // Public flight pages and calendar feeds. kind: 'page' or 'ics'. settings: what is shown.
+    `CREATE TABLE IF NOT EXISTS flight_shares (
+      token TEXT PRIMARY KEY, household TEXT NOT NULL, kind TEXT NOT NULL DEFAULT 'page', name TEXT NOT NULL DEFAULT '',
+      settings TEXT NOT NULL DEFAULT '{}', created_by TEXT, created_at INTEGER NOT NULL, expires_at INTEGER)`,
+    `CREATE INDEX IF NOT EXISTS flight_shares_household ON flight_shares(household)`,
+    // Visited countries, per person. status: lived, visited, layover, wishlist.
+    `CREATE TABLE IF NOT EXISTS visited_countries (
+      person TEXT NOT NULL, code TEXT NOT NULL, status TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', updated_at INTEGER NOT NULL,
+      PRIMARY KEY (person, code))`,
+  ],
 ];
 
 let ready = null;
