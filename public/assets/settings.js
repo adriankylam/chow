@@ -10,6 +10,7 @@ const TABS = [
   ['phones', 'Phones', 'You'],
   ['members', 'People', 'You'],
   ['travel', 'Maps and trains', 'Trips'],
+  ['flights', 'Flights', 'Trips'],
   ['wallet', 'Apple Wallet', 'Cards'],
   ['household', 'Household', 'Meals'],
   ['import', 'Import', 'Meals'],
@@ -24,7 +25,10 @@ const card = (title, ...kids) => h('section', { class: 'ch-card ch-set' }, title
 
 export async function renderSettings(main, { tab }) {
   const owner = canIn(state.household, 'owner');
-  const tabs = TABS.filter(([id]) => (['webhooks', 'import'].includes(id) ? owner : id === 'wallet' ? state.me.user.admin : true));
+  // The iPhone app's key can't reach phones, people, tokens or import (the server refuses), so those stay on the website.
+  const ios = document.documentElement.dataset.shell === 'ios';
+  const WEB_ONLY = ['phones', 'members', 'api', 'import'];
+  const tabs = TABS.filter(([id]) => !(ios && WEB_ONLY.includes(id))).filter(([id]) => (['webhooks', 'import'].includes(id) ? owner : id === 'wallet' ? state.me.user.admin : true));
   if (!tabs.some((t) => t[0] === tab)) tab = 'account';
   const body = h('div');
   main.replaceChildren(...page('Settings', h('div', { class: 'ch-page' },
@@ -32,9 +36,10 @@ export async function renderSettings(main, { tab }) {
     h('div', { class: 'ch-set-layout' },
       h('nav', { class: 'ch-set-nav' }, [...new Set(tabs.map((t) => t[2]))].map((g) => h('div', { class: 'ch-set-group' },
         h('div', { class: `ch-set-ghead ${g.toLowerCase()}` }, icon(GROUP_ICON[g]), g),
-        tabs.filter((t) => t[2] === g).map(([id, label]) => h('a', { href: `#/settings/${id}`, class: id === tab ? 'on' : '' }, label))))),
+        tabs.filter((t) => t[2] === g).map(([id, label]) => h('a', { href: `#/settings/${id}`, class: id === tab ? 'on' : '' }, label)))),
+        ios ? h('p', { class: 'muted small' }, 'Phones, People, recipe import and Home Assistant tokens are on the website.') : null),
       body))));
-  const fn = { travel, account, household, members, phones, api: apiTab, webhooks, wallet: walletTab, import: importTab, export: exportTab }[tab];
+  const fn = { flights: async (b) => (await import('./flightsettings.js')).flightSettings(b), travel, account, household, members, phones, api: apiTab, webhooks, wallet: walletTab, import: importTab, export: exportTab }[tab];
   try { await fn(body); } catch (e) { body.replaceChildren(h('p', { class: 'muted' }, e.message)); }
 }
 
@@ -77,7 +82,7 @@ async function travel(body) {
   body.append(card('Email in',
     inbox.address
       ? h('p', null, 'Forward booking confirmations to ', h('b', null, inbox.address), '. Flights, trains, hotels, car hire, restaurant and event bookings land on the trip whose dates cover them; anything else waits under Bookings to file on the Trips page.')
-      : h('p', { class: 'muted small' }, 'Not set up. Add an Email Routing rule that sends an address (like trips@lamaservers.com) to the satchel Worker, then set the INBOX_ADDRESS variable on the Worker to that address so it shows here.'),
+      : h('p', { class: 'muted small' }, 'Not set up. It needs an Email Routing rule that sends an address to the satchel Worker, and that address in INBOX_ADDRESS in wrangler.jsonc (not the Cloudflare dashboard).'),
     h('p', { class: 'muted small' }, 'Only mail from people who can plan trips here is taken, and only when their email provider vouches for the sender (SPF or DKIM).')));
 }
 

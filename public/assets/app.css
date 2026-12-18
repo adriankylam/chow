@@ -943,3 +943,19 @@ button.ch-fl-bar:hover .ch-fl-bar-k { color: var(--mini-accent); }
 .ch-msug span { display: flex; flex-direction: column; min-width: 0; }
 .ch-msug b, .ch-msug small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ch-msug b { font-weight: 600; }
+/* Cards list: search sits apart from the first row; smaller tiles, three across on phones. */
+.ch-pass-find { display: flex; gap: 8px; margin: 4px 0 14px; }
+.ch-pass-find input.ch-input { flex: 1; min-width: 0; max-width: 420px; }
+.ch-pass-find .ch-pass-sort { flex: none; width: auto; }
+.ch-pass, .ch-pass * { text-decoration: none; }
+@media (max-width: 600px) {
+  .ch-passes { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .ch-pass { min-height: 96px; padding: 9px 10px; border-radius: 12px; gap: 4px; }
+  .ch-pass-logo { width: 26px; height: 26px; border-radius: 6px; padding: 2px; }
+  .ch-pass-icon svg { width: 20px; height: 20px; }
+  .ch-pass-name { font-size: 13px; margin-top: 6px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .ch-pass-num { font-size: 11px; }
+  .ch-pass.big { min-height: 150px; padding: 14px 16px; border-radius: 16px; }
+  .ch-pass.big .ch-pass-logo { width: 40px; height: 40px; }
+  .ch-pass.big .ch-pass-name { font-size: 20px; display: block; }
+}

@@ -75,7 +75,7 @@ export async function renderTrips(main) {
   const box = h('div');
   const cook = canIn(state.household, 'cook');
   main.replaceChildren(...page('Trips', h('div', { class: 'ch-page' },
-    h('div', { class: 'ch-head' }, h('h1', null, 'Trips'), h('span', { class: 'ch-grow' }),
+    h('div', { class: 'ch-head' }, h('h1', null, 'Trips'), h('span', { class: 'ch-grow' }), h('a', { class: 'btn', href: '#/flights' }, icon('globe'), 'Flights'),
       cook ? h('button', { type: 'button', class: 'btn', onclick: templates }, icon('list'), h('span', { class: 'hide-phone' }, 'Packing templates')) : null,
       cook ? h('button', { type: 'button', class: 'btn primary', onclick: async () => { const t = await newTrip(); if (t) go(`#/trips/${t.id}`); } }, icon('plus'), 'New trip') : null),
     box)));

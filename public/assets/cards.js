@@ -73,8 +73,35 @@ async function chooseWallet(cards) {
 
 const masked = (n) => (n && n.replace(/\s+/g, '').length > 6 ? `•••• ${n.replace(/\s+/g, '').slice(-4)}` : n || '');
 
+// Sort order and how often each card is opened, kept on this phone only (like the cards).
+const SORTS = [['recent', 'Last opened'], ['used', 'Most used'], ['name', 'A to Z'], ['new', 'Newest first'], ['old', 'Oldest first'], ['colour', 'Colour']];
+const local = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
+const keep = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } };
+const used = (id) => { const u = local('cards:used', {}); u[id] = (u[id] || 0) + 1; keep('cards:used', u); const t = local('cards:opened', {}); t[id] = Date.now(); keep('cards:opened', t); };
+const hue = (hex) => {
+  const m = /^#?([\da-f]{2})([\da-f]{2})([\da-f]{2})$/i.exec(hex || '');
+  if (!m) return 999;
+  const [r, g, b] = m.slice(1).map((x) => parseInt(x, 16) / 255);
+  const mx = Math.max(r, g, b); const mn = Math.min(r, g, b); const d = mx - mn;
+  if (d < 0.08) return 400 + (1 - mx) * 100; // greys and black last
+  const h0 = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return (h0 * 60 + 360) % 360;
+};
+function sorted(cards, how) {
+  const at = new Map(cards.map((c, i) => [c.id, i])); // the Keychain keeps them in the order added
+  const uses = local('cards:used', {});
+  const byName = (a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
+  const list = [...cards];
+  if (how === 'name') return list.sort(byName);
+  if (how === 'new') return list.sort((a, b) => at.get(b.id) - at.get(a.id));
+  if (how === 'old') return list;
+  if (how === 'recent') { const t = local('cards:opened', {}); return list.sort((a, b) => (t[b.id] || 0) - (t[a.id] || 0) || at.get(b.id) - at.get(a.id)); }
+  if (how === 'colour') return list.sort((a, b) => hue(a.color) - hue(b.color) || byName(a, b));
+  return list.sort((a, b) => (uses[b.id] || 0) - (uses[a.id] || 0) || byName(a, b));
+}
+
 function tile(c, { big } = {}) {
-  return h(big ? 'div' : 'a', { class: `ch-pass${big ? ' big' : ''}`, href: big ? null : `#/cards/${c.id}`, style: { background: c.color, color: c.fg } },
+  return h(big ? 'div' : 'a', { class: `ch-pass${big ? ' big' : ''}`, href: big ? null : `#/cards/${c.id}`, onclick: big ? null : () => used(c.id), style: { background: c.color, color: c.fg } },
     h('div', { class: 'ch-pass-top' },
       c.logo ? h('img', { class: 'ch-pass-logo', src: c.logo, alt: '', loading: 'lazy' }) : h('span', { class: 'ch-pass-icon' }, icon('wallet'))),
     h('div', { class: 'ch-pass-name' }, c.name),
@@ -85,10 +112,13 @@ export async function renderCards(main) {
   if (!cardsHere()) { onlyInApp(main); return; }
   const box = h('div');
   const search = h('input', { class: 'ch-input', type: 'search', placeholder: 'Find a card', 'aria-label': 'Find a card', oninput: () => draw() });
+  const sortBy = h('select', { class: 'ch-input ch-pass-sort', 'aria-label': 'Sort cards', onchange: () => { keep('cards:sort', sortBy.value); draw(); } },
+    SORTS.map(([v, l]) => h('option', { value: v }, l)));
+  sortBy.value = local('cards:sort', 'used');
   let data = { cards: [] };
   const draw = () => {
     const q = search.value.trim().toLowerCase();
-    const list = data.cards.filter((c) => !q || `${c.name} ${c.number} ${c.notes}`.toLowerCase().includes(q));
+    const list = sorted(data.cards, sortBy.value).filter((c) => !q || `${c.name} ${c.number} ${c.notes}`.toLowerCase().includes(q));
     box.replaceChildren(
       list.length ? h('div', { class: 'ch-passes' }, list.map((c) => tile(c))) : h('div', { class: 'ch-empty' }, data.cards.length ? 'No card matches.' : h('div', null, h('p', null, 'No cards yet.'), h('p', { class: 'muted small' }, 'Add your loyalty, membership and library cards. Each one can go into Apple Wallet.'))),
       h('p', { class: 'muted small' }, 'Kept on this iPhone and in your iCloud Keychain only.'));
@@ -97,7 +127,7 @@ export async function renderCards(main) {
     h('div', { class: 'ch-head' }, h('h1', null, 'Cards'), h('span', { class: 'ch-grow' }),
       h('button', { type: 'button', class: 'btn', onclick: async () => { if (await chooseWallet(data.cards)) { data = await loadCards(); draw(); } } }, icon('wallet'), 'Wallet'),
       h('button', { type: 'button', class: 'btn primary', onclick: async () => { const c = await editCard(null); if (c) go(`#/cards/${c.id}`); } }, icon('plus'), 'Add card')),
-    search, box)));
+    h('div', { class: 'ch-pass-find' }, search, sortBy), box)));
   try { data = await loadCards(); draw(); } catch (e) { box.replaceChildren(h('p', { class: 'muted' }, e.message)); }
 }
 
@@ -311,6 +341,19 @@ export async function editCard(c) {
       h('span', { class: 'ch-wallet-dot', style: { background: st.color } }), h('span', null, st.name), h('span', { class: 'muted small' }, st.site))));
   };
   name.addEventListener('input', drawSugg);
+  // A store not in the list: look up its website and logo on the web (Wikidata) once the name is typed.
+  let looked = '';
+  name.addEventListener('change', async () => {
+    const n = name.value.trim();
+    if (n.length < 2 || n === looked || logoBlob || (c && c.logo) || matchStores(n).some((st) => st.name.toLowerCase() === n.toLowerCase())) return;
+    looked = n;
+    try {
+      const r = await api('GET', `/api/v1/cards-site?name=${encodeURIComponent(n)}`);
+      if (name.value.trim() !== n) return;
+      if (r.website && !f.website) { f.website = r.website; site.value = r.website.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, ''); }
+      if (r.website || r.logo) autoLogo(r.website ? new URL(r.website).hostname : '', r.logo);
+    } catch { /* optional */ }
+  });
   const stores = h('span', { class: 'muted small' });
   const drawStores = () => { stores.textContent = f.locations.length ? f.locations.map((l) => l.name).join(', ') : 'None'; };
   drawStores();
@@ -337,10 +380,10 @@ export async function editCard(c) {
   };
 
   // The store's logo, picked for you (the first one that loads); "Find the logo" picks by hand.
-  const autoLogo = async (siteName) => {
+  const autoLogo = async (siteName, first = '') => {
     try {
-      const r = await api('GET', `/api/v1/cards-logos?site=${encodeURIComponent(siteName)}`);
-      for (const u of r.icons.slice(0, 4)) {
+      const r = siteName ? await api('GET', `/api/v1/cards-logos?site=${encodeURIComponent(siteName)}`) : { icons: [] };
+      for (const u of [first, ...r.icons.slice(0, 4)].filter(Boolean)) {
         const res = await api('GET', `/api/v1/cards-logo?u=${encodeURIComponent(u)}`, undefined, { raw: true }).catch(() => null);
         if (!res || !res.ok) continue;
         if (logoBlob) return; // picked by hand meanwhile
@@ -353,7 +396,7 @@ export async function editCard(c) {
   drawPreview();
   drawCode();
   const content = h('div', { class: 'ch-card-edit' },
-    preview,
+    c ? preview : null, // adding: no big preview, so the fields fit above the keyboard
     codeBox,
     h('div', { class: 'ch-row' }, h('button', { type: 'button', class: 'btn', onclick: async () => { const r = await scan(); if (r) { scanned = true; f.number = r.value; f.code = ''; f.barcode = r.type; number.value = r.value; code.value = ''; type.value = r.type; drawPreview(); drawCode(); } } }, icon('scan'), 'Scan the barcode')),
     h('label', { class: 'field' }, 'Store or card name', name), sugg,

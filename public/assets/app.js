@@ -157,7 +157,11 @@ async function route() {
 }
 
 // A page frame: phone top bar (menu button + title), then the content.
+// In the iPhone app the native tab bar does the navigating, so Today, Trips, Maps and Cards have
+// no menu bar on top (Meals keeps it for recipes, the plan and the rest).
+const NO_BAR = /^#\/(today|trips|maps|cards|flights)(\/|$)/;
 export function page(title, ...content) {
+  if (document.documentElement.dataset.shell === 'ios' && NO_BAR.test(location.hash || '')) return content;
   return [
     h('div', { class: 'ch-topbar' }, h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Menu', onclick: () => document.body.classList.add('side-open') }, icon('menu')), h('span', { class: 'ch-topbar-title' }, title)),
     ...content,
@@ -234,11 +238,19 @@ async function boot() {
 // iPhone app: while the keyboard is up, dialogs sit just above it (see .ch-dialog in app.css).
 if (window.visualViewport) {
   const vv = window.visualViewport;
+  // The app's web view shrinks to sit above the keyboard (so innerHeight drops), or the keyboard
+  // covers the bottom of it (so visualViewport is shorter). Either way the tab bar is hidden.
+  let tallest = window.innerHeight;
   const fit = () => {
     if (document.documentElement.dataset.shell !== 'ios') return;
-    const covered = Math.round(window.innerHeight - vv.height - vv.offsetTop);
-    document.documentElement.style.setProperty('--ch-kb-bottom', covered > 150 ? `${covered + 8}px` : '110px');
+    tallest = Math.max(tallest, window.innerHeight);
+    const covered = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
+    const keyboard = covered > 150 || window.innerHeight < tallest - 150;
+    document.documentElement.style.setProperty('--ch-kb-bottom', keyboard ? `${covered + 8}px` : '110px');
   };
+  window.addEventListener('resize', fit);
+  document.addEventListener('focusin', () => setTimeout(fit, 350));
+  document.addEventListener('focusout', () => setTimeout(fit, 350));
   vv.addEventListener('resize', fit);
   vv.addEventListener('scroll', fit);
 }
