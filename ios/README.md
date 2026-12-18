@@ -9,10 +9,7 @@ screens where a phone needs to be quick.
   Settings › Phones, or pausing the person in Kennel's People tab, ends the token.
 - **This week** (`TodayView.swift`): the meal plan for the next 7 days from `GET /today`.
   Tapping a recipe opens it in the Recipes tab.
-- **Shopping** (`ShoppingView.swift`): the chosen list from `GET /lists/:id?words=1` (each
-  item in words with its aisle), grouped by aisle in the list's aisle order. One tap ticks an
-  item; a quick-add field at the top; it checks the list's revision every 6 seconds while open,
-  so two people can shop from one list.
+- Shopping lists live in Dogear's Shopping tab (Satchel's server keeps them), not in this app.
 - **Trips** and **Cards** are the web app's trip planner and cards, in the same web view (each
   tab remembers where it was). Cards are stored only on the phone: one Keychain item per card,
   synchronizable (iCloud Keychain), in `CardStore.swift`; the page reads and writes them with
