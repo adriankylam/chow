@@ -34,7 +34,7 @@ const extraRoutes = {
   // Dogear: add a prep task ("Defrost the chicken") for a day. Dogear acts as its owner,
   // so only Satchel's admin can do this.
   'POST /api/v1/prep': async (req, env, ctx) => {
-    if (!env.DOGEAR) return error(503, 'not_set_up', 'The chow Worker has no DOGEAR binding');
+    if (!env.DOGEAR) return error(503, 'not_set_up', 'The satchel Worker has no DOGEAR binding');
     if (!ctx.user.admin) return error(403, 'not_allowed', 'Prep tasks go to Adrian\'s Dogear, so only he can add them');
     const b = await body(req);
     const title = clean(b.title, 200);
