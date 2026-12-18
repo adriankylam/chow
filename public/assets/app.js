@@ -231,4 +231,16 @@ async function boot() {
   import('./plan.js').then((m) => m.keepWeekOffline && m.keepWeekOffline()).catch(() => null);
 }
 
+// iPhone app: while the keyboard is up, dialogs sit just above it (see .ch-dialog in app.css).
+if (window.visualViewport) {
+  const vv = window.visualViewport;
+  const fit = () => {
+    if (document.documentElement.dataset.shell !== 'ios') return;
+    const covered = Math.round(window.innerHeight - vv.height - vv.offsetTop);
+    document.documentElement.style.setProperty('--ch-kb-bottom', covered > 150 ? `${covered + 8}px` : '110px');
+  };
+  vv.addEventListener('resize', fit);
+  vv.addEventListener('scroll', fit);
+}
+
 boot().catch((e) => { console.error(e); toast(e.message || 'Satchel could not start'); });

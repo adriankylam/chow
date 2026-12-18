@@ -569,7 +569,11 @@ button.ch-hero-find:hover { color: var(--mini-text); border-color: var(--mini-ac
    under the floating tab bar, so dialogs keep clear of it (and of the status bar). */
 .ch-dialog { max-height: calc(100dvh - 24px); overflow: auto; overscroll-behavior: contain; }
 .ch-dialog-actions { position: sticky; bottom: -18px; z-index: 1; background: var(--mini-surface); margin: 16px 0 -18px; padding: 10px 0 18px; }
-html[data-shell="ios"] .ch-dialog[open] { inset: calc(env(safe-area-inset-top) + 8px) 0 110px 0; margin: auto; max-height: calc(100dvh - env(safe-area-inset-top) - 126px); }
+/* --ch-kb-bottom is set from visualViewport while the keyboard is up (app.js), so the dialog sits
+   above the keyboard instead of being scrolled off the top. 16px text stops iOS zooming in on focus. */
+html[data-shell="ios"] .ch-dialog[open] { inset: calc(env(safe-area-inset-top) + 8px) 0 var(--ch-kb-bottom, 110px) 0; margin: 0 auto; max-height: calc(100dvh - env(safe-area-inset-top) - 16px - var(--ch-kb-bottom, 110px)); }
+html[data-shell="ios"] input, html[data-shell="ios"] select, html[data-shell="ios"] textarea { font-size: 16px; }
+html[data-shell="ios"] .ch-dialog { max-width: calc(100vw - 24px); overflow-x: hidden; }
 /* Trip activities ("What you'll do"): tap-to-pick pills */
 .ch-toggles { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
 .ch-toggle { position: relative; display: inline-flex; align-items: center; min-height: 34px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--mini-line); background: var(--mini-surface); color: var(--mini-text); font-size: 13.5px; font-weight: 400; cursor: pointer; user-select: none; -webkit-user-select: none; }
