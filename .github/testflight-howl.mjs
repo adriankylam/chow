@@ -35,7 +35,14 @@ async function howl(fields) {
     method: 'POST', headers: { 'content-type': 'application/json', 'user-agent': 'testflight-howl' }, body: JSON.stringify(fields),
   });
   const text = await r.text();
-  if (!r.ok) { console.log(`::warning::Howl answered ${r.status}: ${text.slice(0, 300)}`); return; }
+  if (!r.ok) {
+    // A Cloudflare block page: say which kind (title, error code, Ray ID) rather than raw HTML.
+    const title = /<title>([^<]*)/i.exec(text)?.[1]?.trim();
+    const code = /error code:?\s*(\d{4})|cf-error-code">(\d{4})/i.exec(text);
+    const why = title ? [title, code && `error ${code[1] || code[2]}`, `cf-mitigated: ${r.headers.get('cf-mitigated') || '-'}`, `ray ${r.headers.get('cf-ray') || '-'}`].filter(Boolean).join(' | ') : text.slice(0, 300);
+    console.log(`::warning::Howl answered ${r.status}: ${why}`);
+    return;
+  }
   console.log('Howl alert sent:', fields.title);
 }
 
