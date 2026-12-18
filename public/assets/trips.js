@@ -107,7 +107,8 @@ async function weatherFor(place, start, end) {
 
 function activityBoxes(selected) {
   const set = new Set(selected);
-  const el = h('div', { class: 'ch-chips' }, ACTIVITIES.map(([k, l]) => h('label', { class: 'ch-chip' }, h('input', { type: 'checkbox', checked: set.has(k), onchange: (e) => { if (e.target.checked) set.add(k); else set.delete(k); } }), l)));
+  // Tap to pick: picked ones fill in (no tick boxes), in a tidy wrap of equal-height pills.
+  const el = h('div', { class: 'ch-toggles', role: 'group' }, ACTIVITIES.map(([k, l]) => h('label', { class: 'ch-toggle' }, h('input', { type: 'checkbox', checked: set.has(k), onchange: (e) => { if (e.target.checked) set.add(k); else set.delete(k); } }), h('span', null, l))));
   el.value = () => [...set];
   return el;
 }

@@ -52,18 +52,25 @@ final class WebHost: NSObject, WKNavigationDelegate, WKScriptMessageHandler, WKS
     func configure(link: PairLink, session: Session) {
         self.session = session
         assets.link = link
-        if !loaded {
-            loaded = true
-            ready = false
-            webView.load(URLRequest(url: pending.flatMap { URL(string: $0, relativeTo: Self.origin) } ?? Self.origin))
-            pending = nil
-        }
+        // The page loads on the first show(route:), straight at that tab's route, so tapping
+        // Trips or Cards never flashes Recipes first.
+        if !loaded, let hash = pending { pending = nil; start(at: hash) }
+    }
+
+    private func start(at hash: String) {
+        loaded = true
+        ready = false
+        webView.load(URLRequest(url: URL(string: hash, relativeTo: Self.origin) ?? Self.origin))
     }
 
     /// Shows a route such as "#/r/<slug>" in the web app.
     func show(route: String) {
         let hash = route.hasPrefix("#") ? route : "#/\(route)"
-        guard loaded, ready else { pending = hash; return }
+        if !loaded {
+            if assets.link != nil { start(at: hash) } else { pending = hash }
+            return
+        }
+        guard ready else { pending = hash; return }
         webView.evaluateJavaScript("location.hash = \(Self.jsString(hash))")
     }
 
