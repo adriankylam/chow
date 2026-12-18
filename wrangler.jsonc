@@ -1,10 +1,10 @@
-// Satchel (was Chow; the Worker, database and repo keep the name chow): recipes, meal plans,
+// Satchel (was Chow; the database, repo and bindings keep the name chow; the Worker is satchel): recipes, meal plans,
 // shopping lists, trips and cards for Adrian's households.
 // A Worker with static assets, behind Cloudflare Access. public/ is an app shell with nothing
 // private in it; all data goes through /api/v1, which the Worker refuses unless Access signed
 // the person in AND they were invited in Collar (src/roles.js).
 {
-  "name": "chow",
+  "name": "satchel",
   "main": "src/worker.js",
   "compatibility_date": "2026-12-09",
   // Serve only on the custom domain (added in the dashboard, not here; see the routes
