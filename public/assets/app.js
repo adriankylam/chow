@@ -1,4 +1,4 @@
-// Chow web app: start-up, side bar and routes. Each screen lives in its own module and
+// Satchel web app: start-up, side bar and routes. Each screen lives in its own module and
 // exports render(main, params).
 import { h, icon, api, toast, whenSignedOut, closeMenus, fail } from './ui.js';
 import { lib, loadLocal, sync, onChange, pendingLists, flushList } from './store.js';
@@ -23,10 +23,19 @@ const ROUTES = [
   [/^\/finder$/, () => import('./books.js').then((m) => m.renderFinder), () => ({})],
   [/^\/organise(?:\/(\w+))?$/, () => import('./organise.js').then((m) => m.renderOrganise), (m) => ({ tab: m[1] || 'categories' })],
   [/^\/timeline$/, () => import('./books.js').then((m) => m.renderTimeline), () => ({})],
+  [/^\/cards$/, () => import('./cards.js').then((m) => m.renderCards), () => ({})],
+  [/^\/cards\/([^/]+)$/, () => import('./cards.js').then((m) => m.renderCard), (m) => ({ id: m[1] })],
+  [/^\/trips$/, () => import('./trips.js').then((m) => m.renderTrips), () => ({})],
+  [/^\/trips\/([^/]+)(?:\/(plan|packing|info))?$/, () => import('./trips.js').then((m) => m.renderTrip), (m) => ({ id: m[1], tab: m[2] || null })],
   [/^\/settings(?:\/(\w+))?$/, () => import('./settings.js').then((m) => m.renderSettings), (m) => ({ tab: m[1] || 'account' })],
 ];
 
+// Cards are kept only in the iPhone app (its Keychain), so the website doesn't list them.
+const IN_APP = !!(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.cards);
 const NAV = [
+  ['Trips', '#/trips', 'plane'],
+  IN_APP ? ['Cards', '#/cards', 'wallet'] : null,
+  'sep',
   ['Recipes', '#/', 'book'],
   ['Favourites', '#/favourites', 'heart'],
   ['Meal planner', '#/plan', 'calendar'],
@@ -61,7 +70,9 @@ export async function savePrefs(p) {
 function renderSide() {
   const body = side.querySelector('.ch-side-body');
   const path = location.hash.slice(1) || '/';
-  const links = NAV.map(([label, href, ic]) => {
+  const links = NAV.filter(Boolean).map((n) => {
+    if (n === 'sep') return h('div', { class: 'ch-nav-sep' });
+    const [label, href, ic] = n;
     const p = href.slice(1);
     const on = p === '/' ? path === '/' || path.startsWith('/r/') : path.startsWith(p);
     return h('a', { class: `ch-nav${on ? ' on' : ''}`, href }, icon(ic), h('span', null, label));
@@ -138,10 +149,10 @@ async function boot() {
     import('./store.js').then((m) => m.kvSet('me', state.me));
   } catch (e) {
     if (e.code === 'not_invited' || e.code === 'not_set_up' || e.code === 'token_rejected' || e.code === 'collar_down') {
-      main.replaceChildren(h('div', { class: 'ch-page' }, h('h1', null, e.code === 'not_invited' ? 'You\'re not in yet' : 'Chow can\'t open'), h('p', null, e.message)));
+      main.replaceChildren(h('div', { class: 'ch-page' }, h('h1', null, e.code === 'not_invited' ? 'You\'re not in yet' : 'Satchel can\'t open'), h('p', null, e.message)));
       return;
     }
-    if (!cachedMe) { main.replaceChildren(h('div', { class: 'ch-page' }, h('h1', null, 'Chow is offline'), h('p', null, 'Connect once to download your recipes to this device.'))); return; }
+    if (!cachedMe) { main.replaceChildren(h('div', { class: 'ch-page' }, h('h1', null, 'Satchel is offline'), h('p', null, 'Connect once to download your recipes to this device.'))); return; }
     state.me = cachedMe;
   }
   const p = state.me.user.prefs || {};
@@ -161,10 +172,12 @@ async function boot() {
     else if (e.key === 'n' && !e.ctrlKey && canAny('editor')) { e.preventDefault(); go('#/new'); }
     else if (e.key === 'p' && !e.ctrlKey) { e.preventDefault(); go('#/plan'); }
     else if (e.key === 'l' && !e.ctrlKey) { e.preventDefault(); go('#/lists'); }
+    else if (e.key === 't' && !e.ctrlKey) { e.preventDefault(); go('#/trips'); }
+    else if (e.key === 'c' && !e.ctrlKey && IN_APP) { e.preventDefault(); go('#/cards'); }
   });
   for (const id of await pendingLists()) flushList(id).catch(() => null);
   // Keep this week's planned recipes for offline cooking.
   import('./plan.js').then((m) => m.keepWeekOffline && m.keepWeekOffline()).catch(() => null);
 }
 
-boot().catch((e) => { console.error(e); toast(e.message || 'Chow could not start'); });
+boot().catch((e) => { console.error(e); toast(e.message || 'Satchel could not start'); });

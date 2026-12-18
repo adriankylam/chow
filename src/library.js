@@ -264,7 +264,7 @@ export async function fetchImage(env, recipeId, url) {
   } catch { return null; }
 }
 
-export const UA = 'Mozilla/5.0 (compatible; ChowRecipeImporter/1.0; +https://chow.adrianlam.com)';
+export const UA = 'Mozilla/5.0 (compatible; ChowRecipeImporter/1.0; +https://satchel.adrianlam.com)';
 
 async function serveFile(env, key) {
   const obj = await env.FILES.get(key);

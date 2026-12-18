@@ -18,7 +18,7 @@ async function load() {
   const r = d.recipe;
   const lib = { units: new Map(d.units.map((u) => [u.id, u])), foods: new Map(d.foods.map((f) => [f.id, f])) };
   const orgs = new Map(d.orgs.map((o) => [o.id, o.name]));
-  document.title = `${r.name} · Chow`;
+  document.title = `${r.name} · Satchel`;
   let scale = 1;
   const ings = h('ul', { class: 'ch-ings' });
   const servings = h('span');

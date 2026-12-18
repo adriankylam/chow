@@ -9,6 +9,10 @@ import { ideaRoutes } from './photoideas.js';
 import { householdRoutes } from './households.js';
 import { importRoutes, exportRoutes } from './importer.js';
 import { aiRoutes } from './ai.js';
+import { cardRoutes } from './cards.js';
+import { walletRoutes } from './wallet.js';
+import { tripRoutes, tripPublicRoutes } from './trips.js';
+import { travelRoutes } from './travel.js';
 import { mealsAhead } from './entry.js';
 import { body, clean, need, pickHousehold, DAY_RE } from './util.js';
 import { BASE_UNITS } from '../public/assets/ingredients.js';
@@ -25,7 +29,7 @@ const extraRoutes = {
     return json(await mealsAhead(env, { household, days: Number(url.searchParams.get('days') || 7) }), { cache: 'private, max-age=60' });
   },
   // Dogear: add a prep task ("Defrost the chicken") for a day. Dogear acts as its owner,
-  // so only Chow's admin can do this.
+  // so only Satchel's admin can do this.
   'POST /api/v1/prep': async (req, env, ctx) => {
     if (!env.DOGEAR) return error(503, 'not_set_up', 'The chow Worker has no DOGEAR binding');
     if (!ctx.user.admin) return error(403, 'not_allowed', 'Prep tasks go to Adrian\'s Dogear, so only he can add them');
@@ -54,6 +58,10 @@ export function makeApi() {
     ...importRoutes,
     ...exportRoutes,
     ...aiRoutes,
+    ...cardRoutes,
+    ...walletRoutes,
+    ...tripRoutes,
+    ...travelRoutes,
   });
 }
 
@@ -66,6 +74,7 @@ async function shareRow(env, tok) {
 }
 
 export const publicApi = router({
+  ...tripPublicRoutes,
   'GET /api/public/share/:token': async (req, env, ctx, { token }) => {
     const row = await shareRow(env, token);
     if (!row) return error(404, 'not_found', 'This link has expired or was removed');

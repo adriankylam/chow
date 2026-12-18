@@ -126,6 +126,42 @@ export const MIGRATIONS = [
       time TEXT NOT NULL DEFAULT '08:00', enabled INTEGER NOT NULL DEFAULT 1, last_sent TEXT, created_at INTEGER NOT NULL)`,
     `CREATE INDEX IF NOT EXISTS webhooks_household ON webhooks(household)`,
   ],
+  // 2: the planner: trips (packing lists, itinerary, share links). Loyalty cards are kept on
+  // the iPhone only (never here); the Wallet signing key lives in meta (wallet_*).
+  [
+    // A trip. place: { name, lat, lng, country } of the main destination. travellers: names.
+    // rev goes up on every change to the trip, its packing list or its plan (one-row polling).
+    `CREATE TABLE IF NOT EXISTS trips (
+      id TEXT PRIMARY KEY, household TEXT NOT NULL, name TEXT NOT NULL, place TEXT NOT NULL DEFAULT '{}',
+      start_day TEXT, end_day TEXT, travellers TEXT NOT NULL DEFAULT '[]', activities TEXT NOT NULL DEFAULT '[]',
+      notes TEXT NOT NULL DEFAULT '', settings TEXT NOT NULL DEFAULT '{}', rev INTEGER NOT NULL DEFAULT 1,
+      created_by TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)`,
+    `CREATE INDEX IF NOT EXISTS trips_household ON trips(household, start_day)`,
+    // Packing list. person: '' = shared. packed = in the bag; back = packed again to go home;
+    // buy = still to buy before the trip.
+    `CREATE TABLE IF NOT EXISTS trip_items (
+      id TEXT PRIMARY KEY, trip TEXT NOT NULL, person TEXT NOT NULL DEFAULT '', category TEXT NOT NULL DEFAULT 'Other',
+      name TEXT NOT NULL, qty INTEGER NOT NULL DEFAULT 1, packed INTEGER NOT NULL DEFAULT 0, back INTEGER NOT NULL DEFAULT 0,
+      buy INTEGER NOT NULL DEFAULT 0, position REAL NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL)`,
+    `CREATE INDEX IF NOT EXISTS trip_items_trip ON trip_items(trip, position)`,
+    // The plan: one row per booking, stop or note. kind: flight, train, transit, car, stay,
+    // activity, food, note. place / to: { name, address, lat, lng, id }. files: R2 keys.
+    `CREATE TABLE IF NOT EXISTS trip_stops (
+      id TEXT PRIMARY KEY, trip TEXT NOT NULL, day TEXT, time TEXT, end_day TEXT, end_time TEXT, kind TEXT NOT NULL DEFAULT 'activity',
+      title TEXT NOT NULL, place TEXT NOT NULL DEFAULT '{}', dest TEXT NOT NULL DEFAULT '{}', ref TEXT NOT NULL DEFAULT '',
+      notes TEXT NOT NULL DEFAULT '', files TEXT NOT NULL DEFAULT '[]', position REAL NOT NULL DEFAULT 0,
+      created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)`,
+    `CREATE INDEX IF NOT EXISTS trip_stops_trip ON trip_stops(trip, day, time)`,
+    // Read-only links to a trip's plan (/share/trip/#token) and its calendar feed.
+    `CREATE TABLE IF NOT EXISTS trip_shares (
+      token TEXT PRIMARY KEY, trip TEXT NOT NULL, created_by TEXT, created_at INTEGER NOT NULL, expires_at INTEGER)`,
+    `CREATE INDEX IF NOT EXISTS trip_shares_trip ON trip_shares(trip)`,
+    // Packing templates: items [{ name, category, qty, per, when }] (see public/assets/packing.js).
+    `CREATE TABLE IF NOT EXISTS pack_templates (
+      id TEXT PRIMARY KEY, household TEXT NOT NULL, name TEXT NOT NULL, items TEXT NOT NULL DEFAULT '[]',
+      created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)`,
+    `CREATE INDEX IF NOT EXISTS pack_templates_household ON pack_templates(household)`,
+  ],
 ];
 
 let ready = null;

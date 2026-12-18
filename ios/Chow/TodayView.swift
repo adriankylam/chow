@@ -27,7 +27,7 @@ struct TodayView: View {
                         }
                     }
                 } else if let p = store.problem {
-                    ContentUnavailableView("Can't reach Chow", systemImage: "wifi.exclamationmark", description: Text(p))
+                    ContentUnavailableView("Can't reach Satchel", systemImage: "wifi.exclamationmark", description: Text(p))
                 } else {
                     HStack { Spacer(); ProgressView(); Spacer() }.listRowBackground(Color.clear)
                 }

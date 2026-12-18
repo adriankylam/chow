@@ -26,9 +26,9 @@ targets:
         TARGETED_DEVICE_FAMILY: "1"   # iPhone first; iPad ("1,2") later
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_KEY_CFBundleDisplayName: Chow
-        INFOPLIST_KEY_NSCameraUsageDescription: "Chow uses the camera to scan the link code shown in Settings on the web."
-        INFOPLIST_KEY_NSPhotoLibraryUsageDescription: "Chow lets you add photos of your dishes to recipes."
+        INFOPLIST_KEY_CFBundleDisplayName: Satchel
+        INFOPLIST_KEY_NSCameraUsageDescription: "Satchel uses the camera to scan the link code shown in Settings on the web, and the barcodes on your cards."
+        INFOPLIST_KEY_NSPhotoLibraryUsageDescription: "Satchel lets you add photos of your dishes to recipes."
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
         INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO

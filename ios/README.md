@@ -13,6 +13,13 @@ screens where a phone needs to be quick.
   item in words with its aisle), grouped by aisle in the list's aisle order. One tap ticks an
   item; a quick-add field at the top; it checks the list's revision every 6 seconds while open,
   so two people can shop from one list.
+- **Trips** and **Cards** are the web app's trip planner and cards, in the same web view (each
+  tab remembers where it was). Cards are stored only on the phone: one Keychain item per card,
+  synchronizable (iCloud Keychain), in `CardStore.swift`; the page reads and writes them with
+  `window.webkit.messageHandlers.cards.postMessage({ op })` (list, put, remove, wallet). "Scan
+  the barcode" opens the iPhone's scanner (VisionKit, `Scanner.swift`) and "Add to Apple
+  Wallet" sends that one card to the server to be signed (not saved) and shows Wallet's Add
+  sheet. Signing out of Satchel leaves the cards on the phone.
 - **Recipes** is the full web app in a web view (`WebHost.swift`), served from
   `chow-app://localhost`, with `/api/v1/*` passed to the server with the device token. The page
   never sees the token. Cooking mode, the meal planner, cookbooks and settings all live there.

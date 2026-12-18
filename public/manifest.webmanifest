@@ -1,6 +1,6 @@
 {
-  "name": "Chow",
-  "short_name": "Chow",
+  "name": "Satchel",
+  "short_name": "Satchel",
   "description": "Our recipes, meal plans and shopping lists",
   "start_url": "/",
   "scope": "/",
@@ -14,9 +14,9 @@
   ],
   "share_target": { "action": "/", "method": "GET", "params": { "url": "share_url", "text": "share_text", "title": "share_title" } },
   "icons": [
-    { "src": "/icons/icon.v2.svg", "sizes": "any", "type": "image/svg+xml" },
-    { "src": "/icons/icon-192.v2.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "/icons/icon-512.v2.png", "sizes": "512x512", "type": "image/png" },
-    { "src": "/icons/maskable-512.v2.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    { "src": "/icons/icon.v3.svg", "sizes": "any", "type": "image/svg+xml" },
+    { "src": "/icons/icon-192.v3.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/icon-512.v3.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icons/maskable-512.v3.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }

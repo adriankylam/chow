@@ -1,4 +1,4 @@
-// Local server for trying Chow and for the smoke test: public/ as static files and the real
+// Local server for trying Satchel and for the smoke test: public/ as static files and the real
 // Worker (src/worker.js) on an in-memory database and file store. No outside network.
 //   node --import ./tests/cf-shim.mjs .github/serve.mjs   -> http://localhost:8787
 //   (signed in as owner@example.com; send an x-dev-email header to be someone else)
@@ -52,5 +52,5 @@ export function serve(env, port = 0) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const server = await serve(makeEnv(), Number(process.env.PORT || 8787));
-  console.log(`Chow on http://localhost:${server.address().port}`);
+  console.log(`Satchel on http://localhost:${server.address().port}`);
 }

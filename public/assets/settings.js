@@ -11,6 +11,7 @@ const TABS = [
   ['phones', 'Phones'],
   ['api', 'Home Assistant and API'],
   ['webhooks', 'Webhooks'],
+  ['wallet', 'Apple Wallet'],
   ['import', 'Import'],
   ['export', 'Export'],
 ];
@@ -20,14 +21,14 @@ const card = (title, ...kids) => h('section', { class: 'ch-card ch-set' }, title
 
 export async function renderSettings(main, { tab }) {
   const owner = canIn(state.household, 'owner');
-  const tabs = TABS.filter(([id]) => (['webhooks', 'import'].includes(id) ? owner : true));
+  const tabs = TABS.filter(([id]) => (['webhooks', 'import'].includes(id) ? owner : id === 'wallet' ? state.me.user.admin : true));
   if (!tabs.some((t) => t[0] === tab)) tab = 'account';
   const body = h('div');
   main.replaceChildren(...page('Settings', h('div', { class: 'ch-page' },
     h('div', { class: 'ch-head' }, h('h1', null, 'Settings')),
     h('nav', { class: 'ch-tabs' }, tabs.map(([id, label]) => h('a', { href: `#/settings/${id}`, class: id === tab ? 'on' : '' }, label))),
     body)));
-  const fn = { account, household, members, phones, api: apiTab, webhooks, import: importTab, export: exportTab }[tab];
+  const fn = { account, household, members, phones, api: apiTab, webhooks, wallet: walletTab, import: importTab, export: exportTab }[tab];
   try { await fn(body); } catch (e) { body.replaceChildren(h('p', { class: 'muted' }, e.message)); }
 }
 
@@ -39,7 +40,7 @@ async function account(body) {
   const units = h('select', { class: 'ch-select' }, [['as-written', 'As written in the recipe'], ['metric', 'Metric (g, ml, °C)'], ['imperial', 'US (cups, oz, °F)']].map(([v, l]) => h('option', { value: v, selected: (prefs().units || 'as-written') === v }, l)));
   const wake = h('input', { type: 'checkbox', checked: prefs().wake !== false });
   body.replaceChildren(
-    card('You', h('p', { class: 'muted' }, `Signed in as ${me.email}${me.admin ? ' (Chow admin)' : ''}.`),
+    card('You', h('p', { class: 'muted' }, `Signed in as ${me.email}${me.admin ? ' (Satchel admin)' : ''}.`),
       field('Name', name, 'Shown on comments and the timeline.'),
       h('button', { type: 'button', class: 'btn primary', onclick: async () => { try { await api('PUT', '/api/v1/me', { name: name.value.trim() }); state.me.user.name = name.value.trim(); toast('Saved'); } catch (e) { fail(e); } } }, 'Save')),
     card('Cooking',
@@ -48,9 +49,48 @@ async function account(body) {
       h('button', { type: 'button', class: 'btn', onclick: async () => { await savePrefs({ units: units.value, wake: wake.checked }); toast('Saved'); } }, 'Save')),
     card('Your households', h('ul', null, state.me.households.map((x) => h('li', null, `${x.name}: ${state.me.roleLabels[x.role] || x.role}`)))),
     card('This device',
-      h('p', { class: 'muted small' }, 'Chow keeps a copy of your recipes on this device so it opens fast and works offline.'),
+      h('p', { class: 'muted small' }, 'Satchel keeps a copy of your recipes on this device so it opens fast and works offline.'),
       h('button', { type: 'button', class: 'btn', onclick: async () => { await kvClear(); toast('Cleared. Reloading…'); setTimeout(() => location.reload(), 600); } }, 'Clear the copy on this device')),
     card('Keys', h('p', { class: 'muted small' }, '/ search · n new recipe · p planner · l shopping lists · in cook mode: ← → steps, space starts a timer')));
+}
+
+// ---------- Apple Wallet ----------
+
+async function walletTab(body) {
+  const w = await api('GET', '/api/v1/wallet');
+  const readB64 = async (file) => { const b = new Uint8Array(await file.arrayBuffer()); let s = ''; for (const x of b) s += String.fromCharCode(x); return btoa(s); };
+  const makeCsr = async () => {
+    if (w.state !== 'none' && !(await confirm('Start again?', 'A new signing request replaces the key Satchel has now. Passes already in Wallet keep working, but new ones need the new certificate.', { ok: 'Start again', danger: true }))) return;
+    try { const r = await api('POST', '/api/v1/wallet/csr'); download('Satchel.certSigningRequest', r.csr, 'application/pkcs10'); walletTab(body); } catch (e) { fail(e); }
+  };
+  const certInput = h('input', { type: 'file', accept: '.cer,.crt,.pem,application/pkix-cert' });
+  const wwdrInput = h('input', { type: 'file', accept: '.cer,.crt,.pem,application/pkix-cert' });
+  const upload = async () => {
+    if (!certInput.files[0]) { toast('Choose the pass.cer file first'); return; }
+    try {
+      const payload = { cert: await readB64(certInput.files[0]) };
+      if (wwdrInput.files[0]) payload.wwdr = await readB64(wwdrInput.files[0]);
+      await api('POST', '/api/v1/wallet/cert', payload);
+      toast('Apple Wallet is ready');
+      walletTab(body);
+    } catch (e) { fail(e); }
+  };
+  const steps = card('Set up',
+    h('ol', { class: 'ch-setup-steps' },
+      h('li', null, h('button', { type: 'button', class: 'btn primary', onclick: makeCsr }, icon('download'), w.state === 'none' ? 'Make a signing request' : 'Make a new signing request'), h('span', { class: 'muted small' }, ' Satchel keeps the private key in its database. Only the request is downloaded.')),
+      h('li', null, 'On ', h('a', { href: 'https://developer.apple.com/account/resources/identifiers/list/passTypeId', target: '_blank', rel: 'noopener noreferrer' }, 'Apple Developer > Identifiers > Pass Type IDs'), ', make an ID such as pass.com.adrianlam.chow (if you haven\'t), open it and choose Create Certificate. Upload Satchel.certSigningRequest, then download the certificate (pass.cer).'),
+      h('li', null, field('Apple\'s certificate (pass.cer)', certInput),
+        h('details', null, h('summary', { class: 'muted small' }, 'Only if Satchel can\'t download Apple\'s intermediate certificate'), field('Apple WWDR G4 certificate (AppleWWDRCAG4.cer from apple.com/certificateauthority)', wwdrInput)),
+        h('button', { type: 'button', class: 'btn primary', disabled: w.state === 'none', onclick: upload }, icon('upload'), 'Check and save'))));
+  body.replaceChildren(
+    card('Apple Wallet passes',
+      w.state === 'ready'
+        ? h('div', null, h('p', null, w.expired ? 'The certificate has expired. Make a new signing request below.' : 'Ready. Every card in the iPhone app has an Add to Apple Wallet button.'),
+          h('p', { class: 'muted small' }, `Pass Type ID ${w.passTypeId} · team ${w.teamId} · certificate expires ${new Date(w.expires).toLocaleDateString()}`))
+        : h('p', { class: 'muted' }, w.state === 'csr' ? 'Waiting for Apple\'s certificate (step 3).' : 'Not set up yet. It takes about five minutes, once.')),
+    steps,
+    w.state !== 'none' ? card('Turn off', h('p', { class: 'muted small' }, 'Removes the key and certificate from Satchel. Cards stay; passes already in Wallet stay too.'),
+      h('button', { type: 'button', class: 'btn danger', onclick: async () => { if (await confirm('Remove Apple Wallet set-up?', 'New passes can\'t be made until you set it up again.', { ok: 'Remove', danger: true })) { await api('DELETE', '/api/v1/wallet').catch(fail); walletTab(body); } } }, 'Remove')) : null);
 }
 
 // ---------- Household ----------
@@ -132,7 +172,7 @@ function invite(x, roles, labels, done) {
     try {
       const r = await api('POST', `/api/v1/households/${x.id}/members`, { email: email.value.trim(), name: name.value.trim(), role: role.value });
       const msg = h('textarea', { rows: 6, readonly: true }, r.message);
-      await dialog('Invited', h('div', null, h('p', null, 'Chow doesn\'t send emails. Send them this message yourself:'), msg, r.accessNote ? h('p', { class: 'ch-callout warn' }, r.accessNote) : null,
+      await dialog('Invited', h('div', null, h('p', null, 'Satchel doesn\'t send emails. Send them this message yourself:'), msg, r.accessNote ? h('p', { class: 'ch-callout warn' }, r.accessNote) : null,
         h('button', { type: 'button', class: 'btn small', onclick: () => navigator.clipboard.writeText(r.message).then(() => toast('Copied')) }, icon('copy'), 'Copy')), [{ label: 'Done', value: true, primary: true }]);
       done();
     } catch (er) { fail(er); }
@@ -144,7 +184,7 @@ function invite(x, roles, labels, done) {
 async function phones(body) {
   const { devices } = await api('GET', '/api/v1/devices');
   body.replaceChildren(card('Phones',
-    h('p', { class: 'muted small' }, 'Link the Chow iPhone app by scanning a code. Each phone gets its own key that you can take back here.'),
+    h('p', { class: 'muted small' }, 'Link the Satchel iPhone app by scanning a code. Each phone gets its own key that you can take back here.'),
     devices.length ? h('div', { class: 'ch-table' }, devices.map((d) => h('div', { class: 'ch-trow' }, h('span', { class: 'ch-grow' }, d.name, h('span', { class: 'muted small' }, ` linked ${ago(d.createdAt)}${d.usedAt ? `, used ${ago(d.usedAt)}` : ''}`)),
       h('button', { type: 'button', class: 'btn ghost small', onclick: async () => { if (await confirm(`Unlink ${d.name}?`, 'The app on that phone stops working until it is linked again.', { ok: 'Unlink', danger: true })) { await api('DELETE', `/api/v1/devices/${d.id}`).catch(fail); phones(body); } } }, 'Unlink')))) : h('p', { class: 'muted' }, 'No phones linked.'),
     h('button', { type: 'button', class: 'btn primary', onclick: async () => {
@@ -158,7 +198,7 @@ async function phones(body) {
         qr.make();
         const box = h('div', { class: 'ch-qr' });
         box.innerHTML = qr.createSvgTag({ cellSize: 5, margin: 4, scalable: true });
-        await dialog('Scan with the Chow app', h('div', null, h('p', { class: 'muted small' }, `Open Chow on ${name} and tap Scan link code. The code works once and is only shown now.`), box,
+        await dialog('Scan with the Satchel app', h('div', null, h('p', { class: 'muted small' }, `Open Satchel on ${name} and tap Scan link code. The code works once and is only shown now.`), box,
           h('details', null, h('summary', { class: 'small' }, 'Can\'t scan? Copy the code'), h('div', { class: 'ch-row' }, h('input', { class: 'ch-input ch-grow', readonly: true, value: out.pair }), h('button', { type: 'button', class: 'btn small', onclick: () => navigator.clipboard.writeText(out.pair).then(() => toast('Copied')) }, 'Copy')))), [{ label: 'Done', value: true, primary: true }]);
         phones(body);
       } catch (e) { fail(e); }
@@ -172,7 +212,7 @@ async function apiTab(body) {
   const names = Object.fromEntries(state.me.households.map((x) => [x.id, x.name]));
   body.replaceChildren(
     card('Home Assistant',
-      h('p', null, 'Chow speaks the same API as Mealie, so Home Assistant\'s Mealie integration works with it:'),
+      h('p', null, 'Satchel speaks the same API as Mealie, so Home Assistant\'s Mealie integration works with it:'),
       h('ol', null,
         h('li', null, 'Make a token below.'),
         h('li', null, 'In Home Assistant: Settings > Devices and services > Add integration > Mealie.'),
@@ -188,7 +228,7 @@ async function apiTab(body) {
         if (!v) return;
         try {
           const r = await api('POST', '/api/v1/tokens', v);
-          await dialog('Your token', h('div', null, h('p', null, 'Copy it now: Chow only shows it once.'), h('div', { class: 'ch-row' }, h('input', { class: 'ch-input ch-grow', readonly: true, value: r.token }), h('button', { type: 'button', class: 'btn small', onclick: () => navigator.clipboard.writeText(r.token).then(() => toast('Copied')) }, 'Copy'))), [{ label: 'Done', value: true, primary: true }]);
+          await dialog('Your token', h('div', null, h('p', null, 'Copy it now: Satchel only shows it once.'), h('div', { class: 'ch-row' }, h('input', { class: 'ch-input ch-grow', readonly: true, value: r.token }), h('button', { type: 'button', class: 'btn small', onclick: () => navigator.clipboard.writeText(r.token).then(() => toast('Copied')) }, 'Copy'))), [{ label: 'Done', value: true, primary: true }]);
           apiTab(body);
         } catch (e) { fail(e); }
       } }, icon('plus'), 'New token')));
@@ -212,7 +252,7 @@ async function webhooks(body) {
         h('button', { type: 'button', class: 'icon-btn small', title: 'Delete', onclick: async () => { await api('DELETE', `/api/v1/webhooks/${w.id}`).catch(fail); webhooks(body); } }, icon('trash'))));
   };
   body.replaceChildren(
-    h('p', { class: 'muted' }, `Each day at the set time (${(x.settings && x.settings.timezone) || 'Australia/Melbourne'}), Chow posts that day's meal plan as JSON to the address. Handy for Home Assistant automations or a kitchen display.`),
+    h('p', { class: 'muted' }, `Each day at the set time (${(x.settings && x.settings.timezone) || 'Australia/Melbourne'}), Satchel posts that day's meal plan as JSON to the address. Handy for Home Assistant automations or a kitchen display.`),
     ...list.map(row),
     h('button', { type: 'button', class: 'btn primary', onclick: async () => {
       const u = await prompt('New webhook', { label: 'Address (https://)', placeholder: 'https://ha.example.com/api/webhook/…', ok: 'Add' });
@@ -240,7 +280,7 @@ async function importTab(body) {
     try {
       const b = await readImport(f, (t) => { status.textContent = t; });
       status.textContent = '';
-      const ok = await confirm('Import?', `${f.name} has ${describe(b) || 'nothing Chow can use'}. It goes into ${x.name}. Running the same import again updates what came across before; it doesn't make copies.`, { ok: 'Import' });
+      const ok = await confirm('Import?', `${f.name} has ${describe(b) || 'nothing Satchel can use'}. It goes into ${x.name}. Running the same import again updates what came across before; it doesn't make copies.`, { ok: 'Import' });
       if (!ok) { busy = false; return; }
       say(`Importing ${f.name}…`);
       const r = await runImport(b, { household: x.id, api, progress: (t) => { status.textContent = t; }, shrink: (blob) => shrink(blob, 1600) });
@@ -256,7 +296,7 @@ async function importTab(body) {
     card('From Mealie',
       h('ol', null,
         h('li', null, 'In Mealie, open Settings > Backups (admin) and press Create. Download the zip.'),
-        h('li', null, 'Choose that zip here. Chow reads it on this device, then sends it over in small batches.')),
+        h('li', null, 'Choose that zip here. Satchel reads it on this device, then sends it over in small batches.')),
       h('p', { class: 'muted small' }, 'Comes across: recipes with pictures and files, ingredients, units, aisles (labels), categories, tags, tools, cookbooks, meal plans and rules, shopping lists, comments, the timeline, and everyone\'s ratings and favourites (matched by email when they join). Not copied: Mealie users and passwords, group and server settings.'),
       h('button', { type: 'button', class: 'btn primary', onclick: () => file.click() }, icon('upload'), 'Choose a Mealie backup')),
     card('From other apps',
@@ -266,7 +306,7 @@ async function importTab(body) {
         h('li', null, h('b', null, 'Nextcloud Cookbook: '), 'download the Recipes folder as a zip.'),
         h('li', null, h('b', null, 'Plan to Eat: '), 'Settings > Export recipes (CSV).'),
         h('li', null, h('b', null, 'Recipe Keeper, Copy Me That and others: '), 'their HTML export (a zip of web pages) or schema.org JSON.'),
-        h('li', null, h('b', null, 'Chow: '), 'a Chow export file (JSON).')),
+        h('li', null, h('b', null, 'Satchel: '), 'a Satchel export file (JSON).')),
       h('button', { type: 'button', class: 'btn', onclick: () => file.click() }, icon('upload'), 'Choose a file')),
     file, status, log);
 }
@@ -275,7 +315,7 @@ async function importTab(body) {
 
 async function exportTab(body) {
   body.replaceChildren(card('Export',
-    h('p', null, 'Everything in the library (recipes, ingredients, units, organisers, cookbooks) as one JSON file. Pictures stay in Chow; Kennel\'s weekly backup keeps a copy of them.'),
+    h('p', null, 'Everything in the library (recipes, ingredients, units, organisers, cookbooks) as one JSON file. Pictures stay in Satchel; Kennel\'s weekly backup keeps a copy of them.'),
     h('button', { type: 'button', class: 'btn primary', onclick: async () => {
       try {
         const res = await api('GET', '/api/v1/export', undefined, { raw: true });

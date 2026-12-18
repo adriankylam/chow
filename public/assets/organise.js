@@ -182,7 +182,7 @@ function photoFinder(editor) {
     label(picked.size);
     box.replaceChildren(
       h('h3', null, `Recipes without a photo (${list.length})`),
-      list.length ? h('p', { class: 'muted' }, 'Chow can fetch the photo from each recipe\'s web page, if it has one. Tick the ones to look for.') : h('p', { class: 'muted small' }, 'Every recipe has a photo.'),
+      list.length ? h('p', { class: 'muted' }, 'Satchel can fetch the photo from each recipe\'s web page, if it has one. Tick the ones to look for.') : h('p', { class: 'muted small' }, 'Every recipe has a photo.'),
       note ? h('p', { class: 'small', role: 'status' }, note) : null,
       list.length && !running ? t.el : null,
       editor && list.length ? h('div', { class: 'ch-row' }, running ? h('button', { type: 'button', class: 'btn', onclick: () => { stop = true; } }, 'Stop') : go) : null,
@@ -309,7 +309,7 @@ function drawClean(body, editor) {
     if (errors.length) body.prepend(h('p', { class: 'ch-callout' }, errors.slice(0, 5).join(' · ')));
   };
   body.replaceChildren(
-    all.length ? h('p', { class: 'muted' }, 'Chow found these. Tick the changes you want, then apply.') : h('p', { class: 'muted' }, 'Nothing to clean up. Every ingredient, tag and unit has one name.'),
+    all.length ? h('p', { class: 'muted' }, 'Satchel found these. Tick the changes you want, then apply.') : h('p', { class: 'muted' }, 'Nothing to clean up. Every ingredient, tag and unit has one name.'),
     all.length > 1 && editor ? allNone(() => set(everything, true), () => set(everything, false)) : null,
     ...sections.map(([kind, title, note]) => {
       const rows = all.map((x, i) => [x, i]).filter(([x]) => x.kind === kind);
