@@ -33,6 +33,43 @@ struct Me: Decodable {
 }
 
 /// GET /today: planned meals for the days ahead.
+/// Saved places (Maps): lists, plus Home ("_home") and Work ("_work").
+struct SavedPlace: Decodable, Identifiable, Hashable {
+    let id: String
+    let list: String
+    let name: String
+    let address: String?
+    let lat: Double?
+    let lng: Double?
+    let note: String?
+}
+struct PlacesPage: Decodable { let places: [SavedPlace] }
+
+/// Transit routes from Satchel (Google Routes): the legs, with line colours.
+struct TransitRoute: Decodable, Identifiable {
+    struct Step: Decodable, Hashable {
+        let mode: String
+        let minutes: Int?
+        let meters: Int?
+        let line: String?
+        let color: String?
+        let textColor: String?
+        let from: String?
+        let to: String?
+        let fromText: String?
+        let headsign: String?
+        let stops: Int?
+    }
+    var id: String { "\(minutes)-\(leaves ?? "")-\(steps.count)" }
+    let minutes: Int
+    let meters: Int
+    let polyline: String?
+    let leaves: String?
+    let arrives: String?
+    let steps: [Step]
+}
+struct TransitPage: Decodable { let routes: [TransitRoute] }
+
 /// The trips list, just enough for Today's next-trip card.
 struct TripsPage: Decodable {
     struct Place: Decodable { let name: String?; let country: String? }
@@ -176,6 +213,22 @@ struct APIClient {
     func trips(household: String?) async throws -> TripsPage {
         let q = household.map { [URLQueryItem(name: "household", value: $0)] } ?? []
         return try JSONDecoder().decode(TripsPage.self, from: try await request("GET", "trips", query: q))
+    }
+
+    func savedPlaces(household: String?) async throws -> [SavedPlace] {
+        let q = household.map { [URLQueryItem(name: "household", value: $0)] } ?? []
+        return try JSONDecoder().decode(PlacesPage.self, from: try await request("GET", "places", query: q)).places
+    }
+
+    func savePlace(household: String?, list: String, name: String, address: String, lat: Double, lng: Double) async throws {
+        var b: [String: Any] = ["list": list, "name": name, "address": address, "lat": lat, "lng": lng]
+        if let household { b["household"] = household }
+        _ = try await request("POST", "places", body: b)
+    }
+
+    func transit(from: (Double, Double), to: (Double, Double)) async throws -> [TransitRoute] {
+        let q = [URLQueryItem(name: "from", value: "\(from.0),\(from.1)"), URLQueryItem(name: "to", value: "\(to.0),\(to.1)"), URLQueryItem(name: "mode", value: "transit")]
+        return try JSONDecoder().decode(TransitPage.self, from: try await request("GET", "travel/route", query: q)).routes
     }
 
     func lists(household: String?) async throws -> ListsPage {

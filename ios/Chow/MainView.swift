@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The app after linking: Today is native (next trip + the week's meals); Trips, Cards and Meals are the
+/// The app after linking: Today and Maps are native; Trips, Cards and Meals are the
 /// web app (one shared web view), each tab remembering where it was.
 struct MainView: View {
     @EnvironmentObject private var session: Session
@@ -8,7 +8,7 @@ struct MainView: View {
     @State private var tab = Tab.today
     @State private var routes: [Tab: String] = [.trips: "#/trips", .cards: "#/cards", .recipes: "#/meals"]
 
-    enum Tab: Hashable { case today, trips, cards, recipes }
+    enum Tab: Hashable { case today, trips, maps, cards, recipes }
 
     var body: some View {
         TabView(selection: $tab) {
@@ -17,6 +17,8 @@ struct MainView: View {
             WebScreen(route: nil, active: tab == .trips)
                 .ignoresSafeArea(edges: .bottom)
                 .tabItem { Label("Trips", systemImage: "airplane") }.tag(Tab.trips)
+            MapsView()
+                .tabItem { Label("Maps", systemImage: "map") }.tag(Tab.maps)
             WebScreen(route: nil, active: tab == .cards)
                 .ignoresSafeArea(edges: .bottom)
                 .tabItem { Label("Cards", systemImage: "wallet.pass") }.tag(Tab.cards)
