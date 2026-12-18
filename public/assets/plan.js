@@ -4,6 +4,7 @@ import { h, icon, api, toast, fail, dialog, menu, img, today, addDays, dayName, 
 import { lib, findRecipes, keepOffline, orgsOf, foodList } from './store.js';
 import { page, go, state, canIn, hh, prefs, savePrefs } from './app.js';
 import { multiPick } from './recipes.js';
+import { awayDays } from './away.js';
 
 const TYPES = Object.keys(MEAL_LABELS);
 
@@ -77,6 +78,7 @@ export async function renderPlan(main, { day }) {
     label.textContent = mode === 'month' ? new Date(`${start}T12:00`).toLocaleDateString(undefined, { month: 'long', year: 'numeric' }) : `${dayName(start, { day: 'numeric', month: 'short' })} – ${dayName(end, { day: 'numeric', month: 'short' })}`;
     let plans = [];
     try { plans = (await api('GET', `/api/v1/plans?household=${state.household}&from=${start}&to=${end}`)).plans; } catch (e) { grid.replaceChildren(h('p', { class: 'muted' }, e.message)); return; }
+    const away = await awayDays();
     const byDay = new Map();
     for (const p of plans) { if (!byDay.has(p.day)) byDay.set(p.day, []); byDay.get(p.day).push(p); }
     const t = today();
@@ -88,11 +90,13 @@ export async function renderPlan(main, { day }) {
     for (let i = 0; i < days; i++) {
       const d = addDays(start, i);
       const meals = (byDay.get(d) || []).sort((a, b) => TYPES.indexOf(a.type) - TYPES.indexOf(b.type) || a.position - b.position);
-      cells.push(h('div', { class: `ch-day${d === t ? ' today' : ''}${d < t ? ' past' : ''}` },
+      const trip = away.get(d);
+      cells.push(h('div', { class: `ch-day${d === t ? ' today' : ''}${d < t ? ' past' : ''}${trip ? ' away' : ''}` },
         h('div', { class: 'ch-day-head' }, h('b', null, mode === 'month' ? new Date(`${d}T12:00`).getDate() : dayName(d, { weekday: 'short' })), mode === 'week' ? h('span', { class: 'muted small' }, dayName(d, { day: 'numeric', month: 'short' })) : null,
           cook ? h('button', { type: 'button', class: 'icon-btn tiny', title: 'Add a meal', onclick: (e) => menu(e.currentTarget, TYPES.map((ty) => ({ label: MEAL_LABELS[ty], onclick: () => addMeal(d, ty, load) }))) }, icon('plus')) : null),
+        trip ? h('a', { class: 'ch-day-away', href: `#/trips/${trip.id}`, title: 'Meals here stay off shopping lists' }, icon('plane'), h('span', null, mode === 'month' ? 'Away' : `Away · ${trip.name}`)) : null,
         meals.map((p) => mealCard(p, load, cook)),
-        !meals.length && cook && mode === 'week' ? h('button', { type: 'button', class: 'ch-day-empty', onclick: () => addMeal(d, 'dinner', load) }, '+ Dinner') : null));
+        !meals.length && !trip && cook && mode === 'week' ? h('button', { type: 'button', class: 'ch-day-empty', onclick: () => addMeal(d, 'dinner', load) }, '+ Dinner') : null));
     }
     grid.replaceChildren(...cells);
   };
@@ -100,8 +104,9 @@ export async function renderPlan(main, { day }) {
   const fillWeek = async () => {
     const type = 'dinner';
     try {
+      const away = await awayDays();
       const have = (await api('GET', `/api/v1/plans?household=${state.household}&from=${start}&to=${addDays(start, 6)}`)).plans.filter((p) => p.type === type).map((p) => p.day);
-      for (let i = 0; i < 7; i++) { const d = addDays(start, i); if (d >= today() && !have.includes(d)) await api('POST', '/api/v1/plans', { household: state.household, day: d, type, random: true }).catch(() => null); }
+      for (let i = 0; i < 7; i++) { const d = addDays(start, i); if (d >= today() && !have.includes(d) && !away.has(d)) await api('POST', '/api/v1/plans', { household: state.household, day: d, type, random: true }).catch(() => null); }
       load();
     } catch (e) { fail(e); }
   };
@@ -118,7 +123,7 @@ export async function renderPlan(main, { day }) {
       let list = v.list;
       if (!list) list = (await api('POST', '/api/v1/lists', { household: state.household, name: `Week of ${dayName(v.from, { day: 'numeric', month: 'short' })}` })).list.id;
       const r = await api('POST', `/api/v1/lists/${list}/plan`, { from: v.from, to: v.to });
-      toast(`Added ${r.added} recipe${r.added === 1 ? '' : 's'}. The list is in Dogear's Shopping tab.`);
+      toast(`Added ${r.added} recipe${r.added === 1 ? '' : 's'}${r.away ? `, skipped ${r.away} while you're away` : ''}. The list is in Dogear's Shopping tab.`);
     } catch (e) { fail(e); }
   };
   main.replaceChildren(...page('Meal planner', h('div', { class: 'ch-page wide' },

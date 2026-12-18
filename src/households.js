@@ -37,7 +37,7 @@ export const householdRoutes = {
     const mine = all.map((h) => ({ ...h, role: roleIn(ctx.user, h.id) })).filter((h) => h.role);
     return json({
       user: { email: ctx.user.email, name: ctx.user.name, admin: ctx.user.admin, prefs: ctx.user.prefs, owner: ownerEmail(env) === ctx.user.email },
-      households: mine, roles: ROLES, roleLabels: ROLE_LABELS, device: !!ctx.device,
+      households: mine, sharedTrips: Object.keys(ctx.user.scopes || {}).filter((k) => k.startsWith('trip:')).length, roles: ROLES, roleLabels: ROLE_LABELS, device: !!ctx.device,
       features: { ai: !!env.AI, webhooks: !!env.CLOCK, dogear: !!env.DOGEAR, maps: !!env.GOOGLE_MAPS_KEY, ptv: !!(env.PTV_DEVID && env.PTV_KEY) },
     });
   },

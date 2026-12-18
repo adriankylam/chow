@@ -7,6 +7,7 @@ import { listRoutes } from './lists.js';
 import { scrapeRoutes } from './scrape.js';
 import { ideaRoutes } from './photoideas.js';
 import { householdRoutes } from './households.js';
+import { inboxRoutes } from './mailin.js';
 import { importRoutes, exportRoutes } from './importer.js';
 import { aiRoutes } from './ai.js';
 import { cardRoutes } from './cards.js';
@@ -64,6 +65,7 @@ export function makeApi() {
     ...tripRoutes,
     ...travelRoutes,
     ...placeRoutes,
+    ...inboxRoutes,
   });
 }
 
