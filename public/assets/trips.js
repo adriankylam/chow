@@ -130,7 +130,7 @@ async function newTrip() {
     if (!name.value) name.value = p.name;
     overseas.checked = !!p.country && p.country !== 'AU';
   } }, whereFlag, h('span', { class: 'ch-nt-where-text' }, whereName, whereSub), icon('right', 'ch-nt-chev'));
-  const name = h('input', { class: 'ch-input', placeholder: 'Tokyo in April' });
+  const name = h('input', { class: 'ch-input', placeholder: 'Trip name, like Tokyo in April', 'aria-label': 'Trip name' });
   const start = h('input', { class: 'ch-input', type: 'date', value: addDays(today(), 14) });
   const end = h('input', { class: 'ch-input', type: 'date', value: addDays(today(), 21) });
   const nights = h('span', { class: 'ch-nt-nights' });
@@ -152,8 +152,8 @@ async function newTrip() {
     where,
     section('calendar', 'When', h('div', { class: 'ch-nt-dates' }, h('label', { class: 'field' }, 'Leave', start), h('label', { class: 'field' }, 'Come home', end)), nights),
     section('plane', 'Trip',
-      h('label', { class: 'field' }, 'Trip name', name),
-      h('label', { class: 'ch-nt-switch' }, h('b', null, 'Going overseas'), overseas)),
+      name,
+      h('label', { class: 'ch-nt-switch' }, h('span', null, 'Going overseas'), overseas)),
     section('sun', 'What you\'ll do', acts),
     section('bag', 'Packing list', h('label', { class: 'field' }, 'Start from', tpl), h('p', { class: 'muted small' }, 'Satchel adds things for the weather forecast (or last year\'s weather for later trips), the nights and what you\'ll do.'))),
   [{ label: 'Cancel', value: null }, { label: 'Make the trip', primary: true, value: true }], { wide: true, cls: 'ch-nt-dialog' });
