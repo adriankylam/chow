@@ -14,6 +14,7 @@ import { walletRoutes } from './wallet.js';
 import { tripRoutes, tripPublicRoutes } from './trips.js';
 import { travelRoutes } from './travel.js';
 import { placeRoutes } from './places.js';
+import { flightRoutes } from './flights.js';
 import { mealsAhead } from './entry.js';
 import { body, clean, need, pickHousehold, DAY_RE } from './util.js';
 import { BASE_UNITS } from '../public/assets/ingredients.js';
@@ -64,6 +65,7 @@ export function makeApi() {
     ...tripRoutes,
     ...travelRoutes,
     ...placeRoutes,
+    ...flightRoutes,
   });
 }
 

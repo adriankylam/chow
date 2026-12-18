@@ -16,6 +16,14 @@ It is also the household's planner for the less-everyday things:
   attached files; routes and times between stops (Google Routes, transit included) with live
   PTV departures for Victorian stations; weather, exchange rate and public holidays for the
   destination; read-only share links (`/share/trip/#token`) with a calendar feed.
+- **Flights** (`#/flights`): a log of every flight with a route map (great-circle lines on the
+  same MapLibre + OpenFreeMap map as Maps, flat or globe), stats per year (distance, time in the
+  air, airports, countries, airlines, top routes, longest flight) and a list by year. Import
+  from [AirTrail](https://github.com/johanohly/AirTrail) (its JSON export, every version; the
+  same flight is never added twice) and export a file AirTrail can import. Airports come from
+  `public/assets/airports.v1.json` (about 8,000 airports with IATA codes, from
+  [mwgg/Airports](https://github.com/mwgg/Airports), MIT License), loaded on that page only.
+  Stored in D1 `flights` (migration 4), per household.
 - **Cards** (`#/cards`, **iPhone app only**): loyalty, membership and library cards with a big
   barcode for the checkout (Code 128, EAN-13 and QR drawn on the page, so it works offline),
   logos found from the shop's website, and **Add to Apple Wallet**. The cards are kept only in

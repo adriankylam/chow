@@ -172,6 +172,23 @@ export const MIGRATIONS = [
       created_by TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)`,
     `CREATE INDEX IF NOT EXISTS saved_places_household ON saved_places(household, list)`,
   ],
+  // 4: Flight log (Flights page). from_airport / to_airport: a copy of the airport
+  // { icao, iata, name, city, country, lat, lng, tz }; from_code / to_code: its IATA code (else
+  // ICAO). departs / arrives: UTC ISO times. people: names on the flight (JSON list).
+  // source: 'satchel' or the import it came from; source_key stops the same flight coming in twice.
+  [
+    `CREATE TABLE IF NOT EXISTS flights (
+      id TEXT PRIMARY KEY, household TEXT NOT NULL, day TEXT NOT NULL, precision TEXT NOT NULL DEFAULT 'day',
+      from_airport TEXT, to_airport TEXT, from_code TEXT NOT NULL DEFAULT '', to_code TEXT NOT NULL DEFAULT '',
+      departs TEXT, arrives TEXT, minutes INTEGER, distance_km INTEGER,
+      airline TEXT NOT NULL DEFAULT '', airline_code TEXT NOT NULL DEFAULT '', flight_no TEXT NOT NULL DEFAULT '',
+      aircraft TEXT NOT NULL DEFAULT '', reg TEXT NOT NULL DEFAULT '', seat_class TEXT, seat TEXT, seat_no TEXT NOT NULL DEFAULT '',
+      reason TEXT, people TEXT NOT NULL DEFAULT '[]', trip TEXT, note TEXT NOT NULL DEFAULT '',
+      source TEXT NOT NULL DEFAULT 'satchel', source_key TEXT NOT NULL,
+      created_by TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)`,
+    `CREATE INDEX IF NOT EXISTS flights_household ON flights(household, day)`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS flights_source ON flights(household, source_key)`,
+  ],
 ];
 
 let ready = null;
