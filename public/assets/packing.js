@@ -2,10 +2,11 @@
 // per day, up to a limit), whether each traveller needs one or the group shares it, and when
 // it's needed (activities, weather, overseas). Used by the trip page and the tests.
 
+// [key, label, icon]
 export const ACTIVITIES = [
-  ['city', 'City and sightseeing'], ['beach', 'Beach and pool'], ['hiking', 'Hiking'], ['camping', 'Camping'],
-  ['ski', 'Snow and skiing'], ['business', 'Work'], ['formal', 'Dinner or wedding'], ['road', 'Road trip'],
-  ['flight', 'Flying'], ['kids', 'With kids'], ['gym', 'Gym or running'],
+  ['city', 'City and sightseeing', 'city'], ['beach', 'Beach and pool', 'beach'], ['hiking', 'Hiking', 'mountain'], ['camping', 'Camping', 'tent'],
+  ['ski', 'Snow and skiing', 'snow'], ['business', 'Work', 'briefcase'], ['formal', 'Dinner or wedding', 'glass'], ['road', 'Road trip', 'car'],
+  ['flight', 'Flying', 'plane'], ['kids', 'With kids', 'kids'], ['gym', 'Gym or running', 'dumbbell'],
 ];
 export const WEATHER = [['hot', 'Hot'], ['cold', 'Cool'], ['freezing', 'Freezing'], ['rain', 'Rain']];
 export const CATEGORIES = ['Documents', 'Clothes', 'Toiletries', 'Health', 'Tech', 'Gear', 'Kids', 'Food', 'Home', 'Other'];

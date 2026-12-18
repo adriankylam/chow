@@ -52,18 +52,25 @@ final class WebHost: NSObject, WKNavigationDelegate, WKScriptMessageHandler, WKS
     func configure(link: PairLink, session: Session) {
         self.session = session
         assets.link = link
-        if !loaded {
-            loaded = true
-            ready = false
-            webView.load(URLRequest(url: pending.flatMap { URL(string: $0, relativeTo: Self.origin) } ?? Self.origin))
-            pending = nil
-        }
+        // The page loads on the first show(route:), straight at that tab's route, so tapping
+        // Trips or Cards never flashes Recipes first.
+        if !loaded, let hash = pending { pending = nil; start(at: hash) }
+    }
+
+    private func start(at hash: String) {
+        loaded = true
+        ready = false
+        webView.load(URLRequest(url: URL(string: hash, relativeTo: Self.origin) ?? Self.origin))
     }
 
     /// Shows a route such as "#/r/<slug>" in the web app.
     func show(route: String) {
         let hash = route.hasPrefix("#") ? route : "#/\(route)"
-        guard loaded, ready else { pending = hash; return }
+        if !loaded {
+            if assets.link != nil { start(at: hash) } else { pending = hash }
+            return
+        }
+        guard ready else { pending = hash; return }
         webView.evaluateJavaScript("location.hash = \(Self.jsString(hash))")
     }
 
@@ -137,6 +144,14 @@ final class WebHost: NSObject, WKNavigationDelegate, WKScriptMessageHandler, WKS
             guard let link = assets.link else { return replyHandler(nil, "This iPhone isn't linked") }
             CardTools.addPass(card: card, link: link)
             replyHandler(["ok": true], nil)
+        case "unlock":
+            CardTools.unlock(body["reason"] as? String ?? "Show the card's PIN") { ok in replyHandler(["ok": ok], nil) }
+        case "walletMany":
+            let ids = body["ids"] as? [String] ?? []
+            let cards = ids.compactMap { CardStore.get($0) }
+            guard let link = assets.link else { return replyHandler(nil, "This iPhone isn't linked") }
+            guard !cards.isEmpty else { return replyHandler(nil, "No cards picked") }
+            CardTools.addPasses(cards: cards, link: link) { n in replyHandler(["added": n], nil) }
         default:
             replyHandler(nil, "Unknown request")
         }

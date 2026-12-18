@@ -27,6 +27,7 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: Satchel
+        INFOPLIST_KEY_NSFaceIDUsageDescription: "Satchel uses Face ID before showing a card's PIN or password."
         INFOPLIST_KEY_NSCameraUsageDescription: "Satchel uses the camera to scan the link code shown in Settings on the web, and the barcodes on your cards."
         INFOPLIST_KEY_NSPhotoLibraryUsageDescription: "Satchel lets you add photos of your dishes to recipes."
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
