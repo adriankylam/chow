@@ -65,6 +65,16 @@ export async function loadUser(env, email, ctx, now = Date.now()) {
   return { userId: c.userId, email, name: row.name || c.name || '', admin, scopes: c.scopes || {}, prefs };
 }
 
+// The role on one trip: the household role, or a role given on just this trip (Collar scope
+// trip:<id>, from Share > People). Trip people are 'viewer' (see) or 'cook' (can edit).
+export function tripRole(user, trip) {
+  const a = roleIn(user, trip.household);
+  if (!user || user.admin) return a;
+  const b = (user.scopes || {})[`trip:${trip.id}`];
+  const t = b === 'cook' || b === 'viewer' ? b : null;
+  return rank(a) >= rank(t) ? a : t;
+}
+
 // The role in one household, or null.
 export function roleIn(user, household) {
   if (!user) return null;

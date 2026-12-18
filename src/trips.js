@@ -6,6 +6,8 @@ import { json, error } from './lib/http.js';
 import { newId, parseJSON } from './db.js';
 import { body, clean, text, num, int, need, pickHousehold, token, DAY_RE } from './util.js';
 import { ORIGIN, siteOrigin } from './origin.js';
+import { tripRole, roleIn, rank } from './roles.js';
+import { tripTasks } from './triptasks.js';
 import { addItems } from './lists.js';
 
 const KINDS = ['flight', 'train', 'transit', 'car', 'stay', 'activity', 'food', 'note'];
@@ -74,7 +76,7 @@ function cleanItem(b, cur = {}) {
   };
 }
 
-function cleanStop(b, cur = {}) {
+export function cleanStop(b, cur = {}) {
   const pick = (k, f, col = k) => (b[k] !== undefined ? f(b[k]) : cur[col]);
   const files = cur.files || '[]';
   return {
@@ -93,21 +95,29 @@ function cleanStop(b, cur = {}) {
   };
 }
 
-async function bump(env, trip) {
+export async function bump(env, trip) {
   await env.DB.prepare('UPDATE trips SET rev = rev + 1, updated_at = ? WHERE id = ?').bind(Date.now(), trip).run();
+}
+
+// Household members, and people the trip is shared with (Share > People), get in.
+function needTrip(ctx, trip, min) {
+  const r = tripRole(ctx.user, trip);
+  if (!r) return error(404, 'not_found', 'No such trip');
+  if (rank(r) < rank(min)) return error(403, 'not_allowed', min === 'viewer' ? 'Not allowed' : 'You can only look at this trip');
+  return null;
 }
 
 export async function tripFor(env, ctx, id, min = 'viewer') {
   const t = await env.DB.prepare('SELECT * FROM trips WHERE id = ?').bind(id).first();
   if (!t) return { fail: error(404, 'not_found', 'No such trip') };
-  const deny = need(ctx, t.household, min);
+  const deny = needTrip(ctx, t, min);
   return deny ? { fail: deny } : { trip: t };
 }
 
 async function childFor(env, ctx, table, id, min) {
   const row = await env.DB.prepare(`SELECT c.*, t.household FROM ${table} c JOIN trips t ON t.id = c.trip WHERE c.id = ?`).bind(id).first();
   if (!row) return { fail: error(404, 'not_found', 'Not found') };
-  const deny = need(ctx, row.household, min);
+  const deny = needTrip(ctx, { id: row.trip, household: row.household }, min);
   return deny ? { fail: deny } : { row };
 }
 
@@ -193,6 +203,17 @@ export function tripIcs(trip, stops, { origin = ORIGIN, stamp = new Date() } = {
 
 // ---------- Routes ----------
 
+// Adds a cleaned stop to a trip (used by the plan and by email-in). -> the stop.
+export async function insertStop(env, trip, b) {
+  const s = cleanStop(b);
+  const t = Date.now();
+  const sid = newId();
+  await env.DB.prepare('INSERT INTO trip_stops (id, trip, day, time, end_day, end_time, kind, title, place, dest, ref, notes, files, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .bind(sid, trip, s.day, s.time, s.end_day, s.end_time, s.kind, s.title, s.place, s.dest, s.ref, s.notes, '[]', s.position, t, t).run();
+  await bump(env, trip);
+  return outStop({ id: sid, trip, ...s });
+}
+
 export const tripRoutes = {
   'GET /api/v1/trips': async (req, env, ctx, p, url) => {
     const household = await pickHousehold(env, ctx, url.searchParams.get('household'));
@@ -212,17 +233,20 @@ export const tripRoutes = {
     await env.DB.prepare('INSERT INTO trips (id, household, name, place, start_day, end_day, travellers, activities, notes, settings, rev, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)')
       .bind(id, household, c.name, c.place, c.start_day, c.end_day, c.travellers, c.activities, c.notes, c.settings, ctx.user.email, t, t).run();
     if (Array.isArray(b.items) && b.items.length) await insertItems(env, id, b.items);
+    if (ctx.waitUntil) ctx.waitUntil(tripTasks(env, ctx.user, id).catch(() => 0));
     return json({ trip: outTrip({ id, household, ...c, rev: 1, updated_at: t }) }, { status: 201 });
   },
   'GET /api/v1/trips/:id': async (req, env, ctx, { id }) => {
     const { trip, fail } = await tripFor(env, ctx, id);
     if (fail) return fail;
     const shares = (await env.DB.prepare('SELECT token, created_at, expires_at FROM trip_shares WHERE trip = ?').bind(id).all()).results;
-    return json({ trip: outTrip(trip), items: await itemsOf(env, id), stops: await stopsOf(env, id), shares });
+    const role = tripRole(ctx.user, trip);
+    const inHousehold = !!roleIn(ctx.user, trip.household);
+    return json({ trip: outTrip(trip), role, inHousehold, items: await itemsOf(env, id), stops: await stopsOf(env, id), shares: inHousehold ? shares : [] });
   },
   'GET /api/v1/trips/:id/rev': async (req, env, ctx, { id }) => {
-    const t = await env.DB.prepare('SELECT household, rev FROM trips WHERE id = ?').bind(id).first();
-    if (!t || need(ctx, t.household, 'viewer')) return error(404, 'not_found', 'No such trip');
+    const t = await env.DB.prepare('SELECT id, household, rev FROM trips WHERE id = ?').bind(id).first();
+    if (!t || needTrip(ctx, t, 'viewer')) return error(404, 'not_found', 'No such trip');
     return json({ rev: t.rev });
   },
   'PUT /api/v1/trips/:id': async (req, env, ctx, { id }) => {
@@ -267,6 +291,36 @@ export const tripRoutes = {
     return json({ ok: true });
   },
   // Several changes at once (offline ticks): [{ op: 'put'|'delete'|'add', id, item, at }]
+  // Packing that learns: compares this list with the household's last 5 finished trips.
+  // drop = on this list, but on 2+ past lists and never ticked as packed there.
+  // add = ticked as packed on 2+ past trips, but not on this list.
+  'GET /api/v1/trips/:id/learn': async (req, env, ctx, { id }) => {
+    const { trip, fail } = await tripFor(env, ctx, id);
+    if (fail) return fail;
+    const before = trip.start_day || '9999-12-31';
+    const past = (await env.DB.prepare(`SELECT id FROM trips WHERE household = ? AND id != ? AND end_day IS NOT NULL AND end_day < ?
+      AND EXISTS (SELECT 1 FROM trip_items i WHERE i.trip = trips.id AND i.packed = 1) ORDER BY end_day DESC LIMIT 5`).bind(trip.household, id, before).all()).results;
+    if (past.length < 2) return json({ trips: past.length, drop: [], add: [] });
+    const here = (await env.DB.prepare('SELECT name FROM trip_items WHERE trip = ?').bind(id).all()).results;
+    const mine = new Set(here.map((r) => r.name.trim().toLowerCase()));
+    const seen = new Map(); // name -> { name, category, onList, packed }
+    for (const t of past) {
+      const rows = (await env.DB.prepare('SELECT name, category, MAX(packed) AS packed FROM trip_items WHERE trip = ? GROUP BY lower(trim(name))').bind(t.id).all()).results;
+      for (const r of rows) {
+        const k = r.name.trim().toLowerCase();
+        const e = seen.get(k) || { name: r.name.trim(), category: r.category, onList: 0, packed: 0 };
+        e.onList += 1; if (r.packed) e.packed += 1;
+        seen.set(k, e);
+      }
+    }
+    const drop = [], add = [];
+    for (const [k, e] of seen) {
+      if (mine.has(k) && e.onList >= 2 && e.packed === 0) drop.push({ name: e.name, trips: e.onList });
+      if (!mine.has(k) && e.packed >= 2) add.push({ name: e.name, category: e.category, trips: e.packed });
+    }
+    const by = (a, b) => b.trips - a.trips || a.name.localeCompare(b.name);
+    return json({ trips: past.length, drop: drop.sort(by).slice(0, 12), add: add.sort(by).slice(0, 12) });
+  },
   'POST /api/v1/trips/:id/batch': async (req, env, ctx, { id }) => {
     const { fail } = await tripFor(env, ctx, id, 'cook');
     if (fail) return fail;
@@ -318,6 +372,7 @@ export const tripRoutes = {
     await env.DB.prepare('INSERT INTO trip_stops (id, trip, day, time, end_day, end_time, kind, title, place, dest, ref, notes, files, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
       .bind(sid, id, s.day, s.time, s.end_day, s.end_time, s.kind, s.title, s.place, s.dest, s.ref, s.notes, '[]', s.position, t, t).run();
     await bump(env, id);
+    if (s.kind === 'flight' && ctx.waitUntil) ctx.waitUntil(tripTasks(env, ctx.user, id).catch(() => 0));
     return json({ stop: outStop({ id: sid, trip: id, ...s }) }, { status: 201 });
   },
   'PUT /api/v1/trip-stops/:id': async (req, env, ctx, { id }) => {
@@ -374,6 +429,53 @@ export const tripRoutes = {
     const stops = await stopsOf(env, trip);
     const f = stops.flatMap((s) => s.files).find((x) => x.id === file);
     return f ? serveFile(env, f.key, f.name) : error(404, 'not_found', 'No such file');
+  },
+
+  // People: share one trip with someone outside the household (a travel buddy), through
+  // Collar scope trip:<id>. 'cook' = can edit the plan and packing, 'viewer' = can look.
+  // Only household cooks and up manage people; trip people can't add others.
+  'GET /api/v1/trips/:id/people': async (req, env, ctx, { id }) => {
+    const { trip, fail } = await tripFor(env, ctx, id);
+    if (fail) return fail;
+    if (!env.COLLAR) return json({ people: [] });
+    const list = await env.COLLAR.listMembers(`trip:${id}`);
+    const people = ((list && list.members) || []).map((m) => ({ userId: m.userId, email: m.email, name: m.name || '', role: m.role === 'cook' ? 'cook' : 'viewer' }));
+    return json({ people, canManage: rank(roleIn(ctx.user, trip.household)) >= rank('cook') });
+  },
+  'POST /api/v1/trips/:id/people': async (req, env, ctx, { id }) => {
+    const { trip, fail } = await tripFor(env, ctx, id, 'cook');
+    if (fail) return fail;
+    if (rank(roleIn(ctx.user, trip.household)) < rank('cook')) return error(403, 'not_allowed', 'Only the household can share this trip');
+    const b = await body(req);
+    const email = String(b.email || '').trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return error(400, 'email', 'Give an email address');
+    const role = b.role === 'viewer' ? 'viewer' : 'cook';
+    const r = await env.COLLAR.invite({ email, name: clean(b.name, 80), scope: `trip:${id}`, role });
+    if (r && r.ok === false) return error(400, r.code || 'invite', r.error || 'Could not add them');
+    return json({ ok: true }, { status: 201 });
+  },
+  'PUT /api/v1/trips/:id/people/:userId': async (req, env, ctx, { id, userId }) => {
+    const { trip, fail } = await tripFor(env, ctx, id, 'cook');
+    if (fail) return fail;
+    if (rank(roleIn(ctx.user, trip.household)) < rank('cook')) return error(403, 'not_allowed', 'Only the household can change this');
+    const role = (await body(req)).role === 'viewer' ? 'viewer' : 'cook';
+    await env.COLLAR.setRole({ userId, scope: `trip:${id}`, role });
+    return json({ ok: true });
+  },
+  'DELETE /api/v1/trips/:id/people/:userId': async (req, env, ctx, { id, userId }) => {
+    const { trip, fail } = await tripFor(env, ctx, id);
+    if (fail) return fail;
+    // Household cooks remove anyone; a trip person can remove themselves (leave the trip).
+    if (rank(roleIn(ctx.user, trip.household)) < rank('cook') && userId !== ctx.user.userId) return error(403, 'not_allowed', 'Only the household can change this');
+    await env.COLLAR.removeRole({ userId, scope: `trip:${id}` });
+    return json({ ok: true });
+  },
+  // Trips shared with me (outside my households).
+  'GET /api/v1/trips-shared': async (req, env, ctx) => {
+    const ids = Object.keys(ctx.user.scopes || {}).filter((k) => k.startsWith('trip:')).map((k) => k.slice(5)).slice(0, 100);
+    if (!ids.length) return json({ trips: [] });
+    const rows = (await env.DB.prepare(`SELECT * FROM trips WHERE id IN (${ids.map(() => '?').join(',')})`).bind(...ids).all()).results;
+    return json({ trips: rows.filter((t) => tripRole(ctx.user, t)).map((t) => ({ ...outTrip(t), role: tripRole(ctx.user, t) })) });
   },
 
   // Share links (read-only plan + calendar feed)

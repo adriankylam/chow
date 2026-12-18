@@ -163,6 +163,7 @@ jobs:
           UPLOAD: ${{ needs.testflight.outputs.uploaded == 'true' && 'success' || needs.build.result == 'failure' && 'tests' || 'failure' }}
           APP_NAME: Satchel
           BUNDLE_ID: com.adrianlam.chow
+          HOWL_URL: https://howl.lamaservers.com
           BUILD: ${{ github.run_number }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           HOWL_TOKEN: ${{ secrets.HOWL_TOKEN }}

@@ -115,6 +115,22 @@ function newMenu(anchor) {
   ]);
 }
 
+// Someone a trip was shared with (no household): only their shared trips, nothing else.
+function guest() {
+  state.guest = true;
+  const body = side.querySelector('.ch-side-body');
+  if (body) body.replaceChildren(h('div', { class: 'ch-nav-group ch-sec-trips' }, h('a', { class: 'ch-nav on', href: '#/trips' }, icon('plane'), h('span', null, 'Shared trips'))));
+  side.querySelectorAll('.ch-side-btn').forEach((el) => { el.hidden = true; });
+  const show = async () => {
+    const m = /^\/trips\/([^/]+)(?:\/(plan|packing|bookings|map|share))?$/.exec(routePath());
+    const t = await import('./trips.js');
+    if (m) t.renderTrip(main, { id: m[1], tab: m[2] || null });
+    else t.renderShared(main);
+  };
+  window.addEventListener('hashchange', show);
+  show();
+}
+
 async function route() {
   closeMenus();
   document.body.classList.remove('side-open');
@@ -188,6 +204,7 @@ async function boot() {
   }
   const p = state.me.user.prefs || {};
   state.household = (state.me.households.find((x) => x.id === p.household) || state.me.households[0] || {}).id || null;
+  if (!state.household && state.me.sharedTrips) { guest(); return; }
   if (!state.household) { main.replaceChildren(h('div', { class: 'ch-page' }, h('h1', null, 'No household yet'), h('p', null, 'Ask Adrian to add you to a household.'))); return; }
   const brand = document.querySelector('.mini-brand'); if (brand) brand.href = landing();
   if (had) route();

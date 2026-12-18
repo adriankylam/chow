@@ -108,9 +108,15 @@ export async function renderTrips(main) {
   };
   const planCard = cook ? h('button', { type: 'button', class: 'ch-card ch-trip-card ch-trip-new', onclick: async () => { const t = await newTrip(); if (t) go(`#/trips/${t.id}`); } }, h('div', { class: 'ch-trip-flag' }, icon('plus')), h('b', null, 'Plan a trip')) : null;
   const [next, ...later] = upcoming;
+  const inboxBox = h('div');
+  if (cook) drawInbox(inboxBox, upcoming.concat(past.slice(0, 5)));
+  const sharedBox = h('div');
+  if (state.me.sharedTrips) api('GET', '/api/v1/trips-shared').then((r) => sharedBox.replaceChildren(sharedSection(r.trips, card) || '')).catch(() => null);
   box.replaceChildren(
+    inboxBox,
     next ? hero(next) : h('div', { class: 'ch-empty' }, h('p', null, 'No trips planned.'), h('p', { class: 'muted small' }, 'Make a trip to get a packing list from the weather and what you\'ll do, a day-by-day plan with bookings and routes, and a link to share it.')),
     later.length || (next && planCard) ? h('section', null, later.length ? h('h3', { class: 'ch-pass-head' }, 'Later') : null, h('div', { class: 'ch-trip-grid' }, later.map(card), next ? planCard : null)) : null,
+    sharedBox,
     past.length ? h('details', { class: 'ch-past' }, h('summary', null, `Past trips (${past.length})`), h('div', { class: 'ch-trip-list past' }, past.map(card))) : null);
 }
 
@@ -131,6 +137,43 @@ function activityBoxes(selected) {
   const el = h('div', { class: 'ch-toggles', role: 'group' }, ACTIVITIES.map(([k, l, ic]) => h('label', { class: 'ch-toggle' }, h('input', { type: 'checkbox', checked: set.has(k), onchange: (e) => { if (e.target.checked) set.add(k); else set.delete(k); } }), icon(ic || 'check'), h('span', null, l))));
   el.value = () => [...set];
   return el;
+}
+
+// Trips shared with me by another household (travel buddy).
+function sharedSection(trips, card) {
+  return trips.length ? h('section', null, h('h3', { class: 'ch-pass-head' }, 'Shared with you'), h('div', { class: 'ch-trip-grid' }, trips.map(card))) : null;
+}
+export async function renderShared(main) {
+  const box = h('div', null, h('p', { class: 'muted' }, 'Loading…'));
+  main.replaceChildren(...page('Shared trips', h('div', { class: 'ch-page' }, h('div', { class: 'ch-head' }, h('h1', null, 'Trips shared with you')), box)));
+  try {
+    const { trips } = await api('GET', '/api/v1/trips-shared');
+    const card = (t) => h('a', { class: 'ch-card ch-trip-card', href: `#/trips/${t.id}` },
+      h('div', { class: 'ch-trip-flag' }, flag(t.place.country) || icon('plane')),
+      h('div', { class: 'ch-grow' }, h('b', null, t.name), h('div', { class: 'muted small' }, fmtRange(t))),
+      h('span', { class: 'ch-badge' }, t.role === 'cook' ? 'Can edit' : 'Can look'));
+    box.replaceChildren(trips.length ? h('div', { class: 'ch-trip-grid' }, trips.map(card)) : h('p', { class: 'muted' }, 'Nothing shared with you right now.'));
+  } catch (e) { box.replaceChildren(h('p', { class: 'muted' }, e.message)); }
+}
+
+// Bookings inbox: forwarded emails Satchel couldn't place on a trip by itself.
+async function drawInbox(box, trips) {
+  let data;
+  try { data = await api('GET', `/api/v1/inbox?household=${state.household}`); } catch { return; }
+  if (!data.items.length) { box.replaceChildren(); return; }
+  const what = (it) => (it.stops && it.stops.length ? it.stops.map((s) => [s.title, s.day ? dayName(s.day, { day: 'numeric', month: 'short' }) : null].filter(Boolean).join(', ')).join(' · ') : 'No booking details found; files as a note');
+  const file = (it) => async (e) => {
+    if (!trips.length) { toast('Make a trip first, then file it there'); return; }
+    menu(e.currentTarget, trips.map((t) => ({ label: t.name, icon: 'plane', onclick: async () => {
+      try { const r = await api('POST', `/api/v1/inbox/${it.id}/file`, { household: state.household, trip: t.id }); toast(`Added ${r.filed} to ${t.name}`); drawInbox(box, trips); } catch (er) { fail(er); }
+    } })));
+  };
+  box.replaceChildren(h('section', { class: 'ch-card ch-inbox' },
+    h('div', { class: 'ch-inbox-head' }, icon('note'), h('b', null, `Bookings to file (${data.items.length})`)),
+    data.items.map((it) => h('div', { class: 'ch-inbox-row' },
+      h('div', { class: 'ch-grow' }, h('div', null, it.subject), h('div', { class: 'muted small' }, what(it))),
+      h('button', { type: 'button', class: 'btn small', onclick: file(it) }, 'Add to trip'),
+      h('button', { type: 'button', class: 'icon-btn small', title: 'Throw away', onclick: async () => { try { await api('DELETE', `/api/v1/inbox/${it.id}?household=${state.household}`); drawInbox(box, trips); } catch (er) { fail(er); } } }, icon('x'))))));
 }
 
 export async function newTrip() {
@@ -231,7 +274,9 @@ async function templates() {
 // ---------- One trip ----------
 
 export async function renderTrip(main, { id, tab }) {
-  const cook = canIn(state.household, 'cook');
+  // Household cooks edit; people the trip is shared with get the role they were given.
+  let cook = canIn(state.household, 'cook');
+  let guest = false;
   let trip = null; let items = []; let stops = []; let shares = []; let rev = 0;
   const body = h('div');
   const head = h('div');
@@ -293,7 +338,33 @@ export async function renderTrip(main, { id, tab }) {
     } catch (e) { if (e.status && e.status < 500) { await kvSet(`tripq:${id}`, []); fail(e); } }
   };
 
+  // Packing that learns from past trips (suggestions you can take or wave away).
+  const learnBox = h('div');
+  let learned = null;
+  const learn = async () => {
+    if (learned === null) {
+      try { learned = await api('GET', `/api/v1/trips/${id}/learn`); } catch { learned = { drop: [], add: [] }; }
+    }
+    const gone = new Set((await kvGet(`learn:${id}`)) || []);
+    const names = new Set(items.map((i) => i.name.trim().toLowerCase()));
+    const add = learned.add.filter((x) => !gone.has(`+${x.name}`) && !names.has(x.name.toLowerCase()));
+    const drop = learned.drop.filter((x) => !gone.has(`-${x.name}`) && names.has(x.name.toLowerCase()));
+    if (!add.length && !drop.length) { learnBox.replaceChildren(); return; }
+    const wave = async (k) => { gone.add(k); await kvSet(`learn:${id}`, [...gone]); learn(); };
+    const chip = (x, sign) => h('span', { class: 'ch-learn-chip' },
+      h('button', { type: 'button', class: 'ch-learn-do', title: sign === '+' ? `Packed on ${x.trips} past trips` : `Not packed on your last ${x.trips} trips`, onclick: () => {
+        if (sign === '+') apply({ op: 'add', id: newId(), item: { name: x.name, qty: 1, person: '', category: x.category || 'Other' } });
+        else for (const i of items.filter((i) => i.name.trim().toLowerCase() === x.name.toLowerCase())) apply({ op: 'delete', id: i.id });
+        wave(`${sign}${x.name}`);
+      } }, icon(sign === '+' ? 'plus' : 'x'), h('span', null, x.name)),
+      h('button', { type: 'button', class: 'ch-learn-no', 'aria-label': 'Not this one', title: 'Not this one', onclick: () => wave(`${sign}${x.name}`) }, '×'));
+    learnBox.replaceChildren(h('div', { class: 'ch-learn' },
+      h('div', { class: 'ch-learn-head' }, icon('star'), h('b', null, `From your last ${learned.trips} trips`)),
+      add.length ? h('div', { class: 'ch-learn-row' }, h('span', { class: 'muted small' }, 'You usually pack'), add.map((x) => chip(x, '+'))) : null,
+      drop.length ? h('div', { class: 'ch-learn-row' }, h('span', { class: 'muted small' }, 'You never packed'), drop.map((x) => chip(x, '-'))) : null));
+  };
   const drawPacking = () => {
+    if (cook) learn();
     const key = mode;
     const done = items.filter((i) => i[key]).length;
     const visible = items.filter((i) => !(hideDone && i[key]));
@@ -347,6 +418,7 @@ export async function renderTrip(main, { id, tab }) {
       h('p', { class: 'muted small' }, items.length ? `${done} of ${items.length} ${mode === 'back' ? 'packed to come home' : 'packed'}` : 'Nothing on the list yet.',
         trip.settings.weather && trip.settings.weather.high != null ? ` · Weather ${trip.settings.weather.source === 'forecast' ? 'forecast' : 'last year'}: ${Math.round(trip.settings.weather.low)}° to ${Math.round(trip.settings.weather.high)}°${trip.settings.weather.tags.includes('rain') ? ', some rain' : ''}` : ''),
       cook ? addForm : null,
+      cook ? learnBox : null,
       h('div', { class: 'ch-list' }, order.filter((g) => groups.has(g)).map((g) => h('section', { class: 'ch-aisle' }, h('h3', null, groupTitle(g), h('span', { class: 'muted small' }, ` ${groups.get(g).filter((i) => i[key]).length}/${groups.get(g).length}`)), groups.get(g).map(row)))));
   };
   const editItem = async (i) => {
@@ -433,7 +505,8 @@ export async function renderTrip(main, { id, tab }) {
         h('h3', null, d ? dayName(d) : 'No date yet',
           d && wx(d) ? h('span', { class: 'muted small ch-tday-wx' }, ` ${Math.round(wx(d).min)}–${Math.round(wx(d).max)}°${wx(d).rain >= 2 ? ' · rain' : ''}`) : null,
           d && hol(d).length ? h('span', { class: 'ch-badge' }, hol(d).map((x) => x.name).join(', ')) : null,
-          cook && d ? h('button', { type: 'button', class: 'icon-btn tiny', title: 'Add to this day', onclick: () => editStop(null, d) }, icon('plus')) : null),
+          cook && d ? h('button', { type: 'button', class: 'icon-btn tiny', title: 'Add to this day', onclick: () => editStop(null, d) }, icon('plus')) : null,
+          cook && d && (byDay.get(d) || []).filter((x) => !x.time && ll(x.place)).length >= 3 ? h('button', { type: 'button', class: 'btn ghost small', title: 'Put this day\'s untimed places in the shortest walking order', onclick: () => bestOrder(d) }, icon('route'), 'Best order') : null),
         (byDay.get(d) || []).map(stopRow),
         !(byDay.get(d) || []).length ? h('p', { class: 'muted small ch-tday-empty' }, 'Nothing planned.') : null)) : h('p', { class: 'ch-empty' }, 'Add the trip\'s dates to plan it day by day.'));
   };
@@ -536,10 +609,39 @@ export async function renderTrip(main, { id, tab }) {
   };
 
   // ----- Map: every place on the plan -----
+  // Day route: the day's untimed places in nearest-next order, starting from the stay.
+  const bestOrder = async (d) => {
+    const loose = stops.filter((x) => x.day === d && !x.time && ll(x.place));
+    const stay = stops.find((x) => x.kind === 'stay' && ll(x.place) && (!x.day || x.day <= d));
+    let at = stay ? stay.place : loose[0].place;
+    const left = [...loose];
+    const order = [];
+    const dist = (a, b) => { const k = Math.cos(((a.lat + b.lat) / 2) * Math.PI / 180); return Math.hypot(a.lat - b.lat, (a.lng - b.lng) * k); };
+    while (left.length) {
+      left.sort((a, b) => dist(at, a.place) - dist(at, b.place));
+      const next = left.shift();
+      order.push(next); at = next.place;
+    }
+    try {
+      for (const [i, x] of order.entries()) {
+        const r2 = await api('PUT', `/api/v1/trip-stops/${x.id}`, { position: i + 1 });
+        stops = stops.map((y) => (y.id === x.id ? r2.stop : y));
+      }
+      await pull(); toast('Put in the shortest order');
+    } catch (e) { fail(e); }
+  };
+
   const drawMap = () => {
     const placed = stops.filter((x) => ll(x.place) || ll(x.dest)).sort((a, b) => `${a.day || '9'} ${a.time || ''}`.localeCompare(`${b.day || '9'} ${b.time || ''}`));
     const map = tripMap(1000, 520);
+    // Around the stay (or the destination): what's near, in Maps.
+    const stay = stops.find((x) => x.kind === 'stay' && ll(x.place));
+    const base = stay ? stay.place : (ll(trip.place) ? trip.place : null);
+    const around = base ? h('div', { class: 'ch-around' }, h('span', { class: 'muted small' }, `Around ${stay ? stay.title : (trip.place.name || 'the destination')}:`),
+      [['Food', 'restaurants', 'chef'], ['Coffee', 'coffee', 'glass'], ['Stations', 'train station', 'train'], ['Supermarkets', 'supermarket', 'cart'], ['Pharmacies', 'pharmacy', 'plus']].map(([label, q, ic]) =>
+        h('a', { class: 'ch-mchip', href: `#/maps?q=${encodeURIComponent(q)}&label=${encodeURIComponent(label)}&near=${ll(base)}` }, icon(ic), label))) : null;
     body.replaceChildren(
+      around,
       map ? h('div', { class: 'ch-trip-map-big' }, map) : h('div', { class: 'ch-empty' }, h('p', null, placed.length ? 'The map needs Google Maps (the GOOGLE_MAPS_KEY secret).' : 'Places you add to the plan show here.')),
       placed.length ? h('ol', { class: 'ch-map-list' }, placed.map((x) => {
         const pl = ll(x.place) ? x.place : x.dest;
@@ -596,9 +698,37 @@ export async function renderTrip(main, { id, tab }) {
   };
 
   // ----- Share: links that show the plan without signing in, and the calendar -----
+  const drawPeople = async (box) => {
+    let r;
+    try { r = await api('GET', `/api/v1/trips/${id}/people`); } catch { box.replaceChildren(); return; }
+    const me = state.me.user.email;
+    const row = (p) => h('div', { class: 'ch-inbox-row' },
+      h('div', { class: 'ch-grow' }, h('div', null, p.name || p.email), p.name ? h('div', { class: 'muted small' }, p.email) : null),
+      r.canManage ? h('select', { class: 'ch-select small', 'aria-label': 'Can', onchange: async (e) => { try { await api('PUT', `/api/v1/trips/${id}/people/${p.userId}`, { role: e.target.value }); toast('Changed'); } catch (er) { fail(er); } } },
+        [['cook', 'Can edit'], ['viewer', 'Can look']].map(([v, l]) => h('option', { value: v, selected: v === p.role }, l))) : h('span', { class: 'muted small' }, p.role === 'cook' ? 'Can edit' : 'Can look'),
+      r.canManage || p.email === me ? h('button', { type: 'button', class: 'icon-btn small', title: p.email === me ? 'Leave this trip' : 'Remove', onclick: async () => {
+        if (!(await confirm(p.email === me ? 'Leave this trip?' : `Remove ${p.name || p.email}?`, p.email === me ? 'You won\'t see it any more.' : 'They won\'t see this trip any more.', { ok: p.email === me ? 'Leave' : 'Remove', danger: true }))) return;
+        try { await api('DELETE', `/api/v1/trips/${id}/people/${p.userId}`); if (p.email === me) go('#/trips'); else drawPeople(box); } catch (er) { fail(er); }
+      } }, icon('x')) : null);
+    const add = async () => {
+      const email = h('input', { class: 'ch-input', type: 'email', placeholder: 'name@example.com', autocomplete: 'off' });
+      const role = h('select', { class: 'ch-select' }, [['cook', 'Can edit the plan and packing'], ['viewer', 'Can look']].map(([v, l]) => h('option', { value: v }, l)));
+      const v = await dialog('Share with someone', h('div', null, h('label', { class: 'field' }, 'Their email', email), h('label', { class: 'field' }, 'They', role),
+        h('p', { class: 'muted small' }, 'They sign in with that email and see only this trip, not your meals or other trips.')), [{ label: 'Cancel', value: null }, { label: 'Share', primary: true, value: () => ({ email: email.value, role: role.value }) }]);
+      if (!v || !v.email) return;
+      try { await api('POST', `/api/v1/trips/${id}/people`, v); toast('Shared'); drawPeople(box); } catch (er) { fail(er); }
+    };
+    box.replaceChildren(h('section', { class: 'ch-card ch-set' }, h('h2', null, 'People'),
+      h('p', { class: 'muted small' }, r.people.length ? 'Travel buddies who can open this trip in Satchel.' : 'Share this trip with a travel buddy so they can plan with you.'),
+      ...r.people.map(row),
+      r.canManage ? h('div', { class: 'ch-row' }, h('button', { type: 'button', class: 'btn', onclick: add }, icon('plus'), 'Add a person')) : null));
+  };
   const drawShare = () => {
+    const peopleBox = h('div');
+    drawPeople(peopleBox);
+    if (guest) { body.replaceChildren(peopleBox); return; }
     const shareBox = h('div');
-    body.replaceChildren(h('section', { class: 'ch-card ch-set' }, h('h2', null, 'Share the plan'), h('p', { class: 'muted small' }, 'Anyone with the link sees the plan and its files (not the packing list) without signing in, and can add it to their calendar. Remove the link to stop it working.'), shareBox));
+    body.replaceChildren(peopleBox, h('section', { class: 'ch-card ch-set' }, h('h2', null, 'Share the plan'), h('p', { class: 'muted small' }, 'Anyone with the link sees the plan and its files (not the packing list) without signing in, and can add it to their calendar. Remove the link to stop it working.'), shareBox));
     const drawShares = () => shareBox.replaceChildren(
       ...shares.map((sh) => {
         const link = `${location.origin}/share/trip/#${sh.token}`;
@@ -622,7 +752,9 @@ export async function renderTrip(main, { id, tab }) {
   const pull = async () => {
     try {
       const r = await api('GET', `/api/v1/trips/${id}`);
-      ({ trip, items, stops, shares } = r); rev = trip.rev; save(); draw();
+      ({ trip, items, stops, shares } = r); rev = trip.rev;
+      if (r.role) { cook = ['cook', 'editor', 'owner'].includes(r.role); guest = !r.inHousehold; }
+      save(); draw();
     } catch (e) { if (!trip) body.replaceChildren(h('p', { class: 'muted' }, e.message)); }
   };
 

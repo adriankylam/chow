@@ -6,7 +6,8 @@
 //
 // Environment:
 //   HOWL_TOKEN       Howl app token (repo secret). Without it nothing is sent.
-//   HOWL_URL         default https://howl.adrianlam.com
+//   HOWL_URL         default https://howl.adrianlam.com (the workflow uses howl.lamaservers.com:
+//                    Bot Fight Mode on adrianlam.com challenges GitHub's machines)
 //   UPLOAD           "success", "tests" (build/tests failed) or "failure" (upload failed)
 //   APP_NAME, BUNDLE_ID, BUILD (the build number = run number), RUN_URL, CHANGES (one per line)
 //   ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8   the App Store Connect key the upload uses

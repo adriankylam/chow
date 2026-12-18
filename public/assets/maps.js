@@ -208,6 +208,7 @@ export async function renderMaps(main) {
         h('button', { type: 'button', class: 'btn ch-map-dir', onclick: () => directions(null, null) }, icon('route'), 'Directions'),
         listCards.length ? h('section', null, h('h3', { class: 'ch-map-h' }, 'Saved'), h('div', { class: 'ch-mlists' }, listCards)) : h('p', { class: 'muted small' }, 'Save places to lists (Favourites, Coffee, Hikes…) from a place\'s card.'),
         tripLists(),
+        h('button', { type: 'button', class: 'ch-mrow', onclick: showVisited }, h('span', { class: 'ch-mrow-ic' }, icon('history')), h('span', { class: 'ch-grow' }, h('b', null, 'Places you\'ve been'), h('span', { class: 'muted small' }, 'From your past trips'))),
         recent.length ? h('section', null, h('h3', { class: 'ch-map-h' }, 'Recent'), recent.map((p) => row(p, 'history', () => openPlace(p)))) : null));
   }
   function row(p, ic, onclick, extra) {
@@ -238,6 +239,28 @@ export async function renderMaps(main) {
     panel.replaceChildren(h('div', { class: 'ch-map-head' }, back(showHome), h('h2', null, t.name), h('a', { class: 'small', href: `#/trips/${t.id}/map` }, 'Open trip')),
       h('div', { class: 'ch-map-body' }, pts.length ? pts.map((p) => row(p, 'pin', () => openPlace(p), p.day ? h('span', { class: 'muted small' }, p.day.slice(5)) : null)) : h('p', { class: 'muted small' }, 'No places in this trip\'s plan yet.')));
   }
+  // Visited: the places in past trips' plans, as one personal map.
+  async function showVisited() {
+    panel.replaceChildren(h('div', { class: 'ch-map-head' }, back(showHome), h('h2', null, 'Places you\'ve been')), h('div', { class: 'ch-map-body' }, h('p', { class: 'muted small' }, 'Loading…')));
+    let trips = await kvGet(`trips:${state.household}`);
+    try { trips = (await api('GET', `/api/v1/trips?household=${state.household}`)).trips; } catch { /* cached */ }
+    const now = today();
+    const past = (trips || []).filter((t) => t.start && (t.end || t.start) < now).sort((a, b) => b.start.localeCompare(a.start)).slice(0, 12);
+    const groups = [];
+    for (const t of past) {
+      let d = await kvGet(`trip:${t.id}`);
+      if (!d) { try { d = await api('GET', `/api/v1/trips/${t.id}`); } catch { d = null; } }
+      const pts = ((d && d.stops) || []).filter((x) => x.place && Number.isFinite(x.place.lat)).map((x) => ({ ...x.place, name: x.title || x.place.name }));
+      if (!pts.length && t.place && Number.isFinite(t.place.lat)) pts.push({ ...t.place, name: t.place.name || t.name });
+      if (pts.length) groups.push([t, pts]);
+    }
+    clearMarkers();
+    const all = groups.flatMap(([, pts]) => pts);
+    all.forEach((p) => pin(p, 'trip', () => openPlace(p)));
+    fit(all);
+    panel.lastChild.replaceChildren(...(groups.length ? groups.map(([t, pts]) => h('section', null, h('h3', { class: 'ch-map-h' }, `${t.name} · ${t.start.slice(0, 4)}`), pts.map((p) => row(p, 'pin', () => openPlace(p))))) : [h('p', { class: 'muted small' }, 'Past trips with places in their plan show here.')]));
+  }
+
   function showList(l) {
     const pts = saved.filter((p) => p.list === l);
     clearMarkers();
@@ -419,7 +442,9 @@ export async function renderMaps(main) {
   if (map && hm) map.jumpTo({ center: [hm.lng, hm.lat] });
   const placeId = q0.get('place');
   const at0 = (q0.get('at') || '').split(',').map(Number);
-  if (q0.get('q')) search(q0.get('q'));
+  const near = (q0.get('near') || '').split(',').map(Number);
+  if (map && near.length === 2 && near.every(Number.isFinite)) map.jumpTo({ center: [near[1], near[0]], zoom: 15 });
+  if (q0.get('q')) search(q0.get('q'), q0.get('label') || null);
   else if (placeId || at0.length === 2) openPlace({ id: placeId || '', name: q0.get('name') || 'Place', lat: at0[0], lng: at0[1] });
   else if (q0.get('to')) { const [lat, lng] = q0.get('to').split(',').map(Number); directions(null, { name: q0.get('name') || 'Destination', lat, lng }); }
   else showHome();

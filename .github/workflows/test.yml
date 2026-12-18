@@ -24,6 +24,8 @@ jobs:
           node-version: 24
       - name: Shared style and kit check (mini-apps-shared)
         run: node .github/mini-style-check.mjs
+      - name: Install packages
+        run: npm ci --no-audit --no-fund
       - name: Server tests
         run: npm test
       - name: Wrangler dry run (Workers Builds only builds main)

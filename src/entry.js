@@ -1,5 +1,6 @@
 // Satchel for Adrian's other Workers, over service bindings (RPC, nothing on the internet):
-//   ChowHome   the adrianlam.com home dashboard "Meals" card and Kennel's health card:
+//   ChowHome   the adrianlam.com home dashboard "Meals" and "Trips" cards (meals(), trips()), Kennel's
+//              health card (health()) and usage card (usage()):
 //              services: [{ binding: "CHOW", service: "satchel", entrypoint: "ChowHome" }]
 //   ChowSave   Paws' "Save recipe" button: saveFromUrl({ url, email })
 //              services: [{ binding: "CHOW", service: "satchel", entrypoint: "ChowSave" }]
@@ -20,6 +21,8 @@ import { ownerEmail } from './roles.js';
 import { shopLists, shopList, shopRev, shopAdd, shopTick, shopRemove } from './shop.js';
 
 import { ORIGIN } from './origin.js';
+import { tripsFeed } from './tripsfeed.js';
+import { usage } from './travel.js';
 
 async function run(env, fn) {
   try {
@@ -61,6 +64,10 @@ export async function mealsAhead(env, { household, days = 7, now = Date.now() } 
 export class ChowHome extends WorkerEntrypoint {
   // { household, days } -> { household, today, meals: [{ day, type, title, note, recipe: { name, url, totalMin } }], url }
   meals(opts = {}) { return run(this.env, () => mealsAhead(this.env, opts)); }
+  // { household } -> { trips: [next ones], soon: [today/tomorrow stops with leaveBy], away: [{ name, start, end }], url }
+  trips(opts = {}) { return run(this.env, () => tripsFeed(this.env, opts)); }
+  // Google Maps and PTV calls this month vs Google's free monthly caps (Kennel's usage card).
+  usage() { return run(this.env, () => usage(this.env)); }
   // For Kennel's health card.
   health() {
     return run(this.env, async () => {
@@ -82,6 +89,8 @@ export class ChowShop extends WorkerEntrypoint {
 }
 
 export class ChowSave extends WorkerEntrypoint {
+  // Days away on trips (Paws flags parcels arriving then): { away: [{ name, start, end }] }
+  away() { return run(this.env, async () => { const f = await tripsFeed(this.env, { leave: false }); return { away: f.away, url: f.url }; }); }
   // { url, email? } -> { slug, name, url, existed }
   saveFromUrl(input = {}) {
     return run(this.env, async () => {
