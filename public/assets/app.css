@@ -554,3 +554,14 @@ button.ch-hero-find:hover { color: var(--mini-text); border-color: var(--mini-ac
   .ch-pass { min-height: 100px; padding: 12px; border-radius: 16px; }
   .ch-stop-time { width: 48px; font-size: 13px; }
 }
+/* Card editor: store suggestions, live barcode, Wallet marks */
+.ch-store-sugg { display: grid; gap: 2px; margin: -4px 0 8px; }
+.ch-store-sugg:empty { display: none; }
+.ch-store-pick { display: flex; gap: 8px; align-items: center; padding: 7px 8px; border: 0; border-radius: 8px; background: var(--hover); color: inherit; font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+.ch-store-pick .muted { margin-left: auto; }
+.ch-wallet-dot { width: 14px; height: 14px; border-radius: 4px; flex: none; border: 1px solid var(--mini-line); align-self: center; }
+.ch-code-preview { cursor: default; margin: 10px auto; }
+.ch-code-preview .ch-barcode.linear { width: 100%; height: 72px; }
+.ch-code-preview .ch-barcode.qr { width: 120px; }
+.ch-pass-wallet { margin-left: 6px; opacity: .8; }
+.ch-pass-wallet svg { width: 12px; height: 12px; vertical-align: -1px; }

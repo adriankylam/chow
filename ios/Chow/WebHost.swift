@@ -137,6 +137,14 @@ final class WebHost: NSObject, WKNavigationDelegate, WKScriptMessageHandler, WKS
             guard let link = assets.link else { return replyHandler(nil, "This iPhone isn't linked") }
             CardTools.addPass(card: card, link: link)
             replyHandler(["ok": true], nil)
+        case "unlock":
+            CardTools.unlock(body["reason"] as? String ?? "Show the card's PIN") { ok in replyHandler(["ok": ok], nil) }
+        case "walletMany":
+            let ids = body["ids"] as? [String] ?? []
+            let cards = ids.compactMap { CardStore.get($0) }
+            guard let link = assets.link else { return replyHandler(nil, "This iPhone isn't linked") }
+            guard !cards.isEmpty else { return replyHandler(nil, "No cards picked") }
+            CardTools.addPasses(cards: cards, link: link) { n in replyHandler(["added": n], nil) }
         default:
             replyHandler(nil, "Unknown request")
         }

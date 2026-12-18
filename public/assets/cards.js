@@ -7,6 +7,7 @@
 import { h, icon, api, toast, fail, dialog, confirm, menu, pickFile } from './ui.js';
 import { page, go, state } from './app.js';
 import { barcodeSvg } from './barcode.js';
+import { findStores as matchStores } from './stores.js';
 
 const HOME = { lat: -37.778, lng: 145.017 }; // Fairfield, for "stores near me"
 const COLOURS = ['#f0a040', '#e8573f', '#d6336c', '#7048e8', '#3b6fd8', '#1c7ed6', '#0ca678', '#2f9e44', '#e67700', '#495057', '#212529', '#ffffff'];
@@ -37,6 +38,39 @@ async function loadCards() {
   return { cards: (r && r.cards || []).map((c) => ({ ...c, locations: Array.isArray(c.locations) ? c.locations : [] })) };
 }
 
+// Face ID (or the iPhone's passcode) before a PIN or password shows.
+async function unlock(reason) {
+  try { const r = await ask({ op: 'unlock', reason }); if (r && r.ok) return true; } catch { /* fall through */ }
+  toast('Face ID didn\'t confirm it was you');
+  return false;
+}
+
+// Pick which cards go in Apple Wallet. Ticked cards not there yet are added in one Wallet
+// sheet; unticked ones are only marked here, because removing a pass is done in Wallet.
+async function chooseWallet(cards) {
+  const w = await wallet();
+  if (w.state !== 'ready') { toast(state.me.user.admin ? 'Set up Apple Wallet in Settings first' : 'Apple Wallet isn\'t set up yet'); return false; }
+  const picked = new Set(cards.filter((c) => c.walletAt).map((c) => c.id));
+  const rows = cards.map((c) => h('label', { class: 'ch-choice' },
+    h('input', { type: 'checkbox', checked: picked.has(c.id), onchange: (e) => { if (e.target.checked) picked.add(c.id); else picked.delete(c.id); } }),
+    h('span', { class: 'ch-wallet-dot', style: { background: c.color } }), h('span', null, h('b', null, c.name), c.walletAt ? h('span', { class: 'muted small' }, ' in Wallet') : null)));
+  const ok = await dialog('Cards in Apple Wallet', h('div', null, h('div', { class: 'ch-choices' }, rows),
+    h('p', { class: 'muted small' }, 'Ticked cards not in Wallet yet are added together. To take one out, untick it here, then remove it in the Wallet app (open the card, tap ⋯, Remove Pass).')),
+  [{ label: 'Cancel', value: null }, { label: 'Save', primary: true, value: true }]);
+  if (!ok) return false;
+  const add = cards.filter((c) => picked.has(c.id) && !c.walletAt);
+  const out = cards.filter((c) => !picked.has(c.id) && c.walletAt);
+  try {
+    for (const c of out) await ask({ op: 'put', card: { ...c, walletAt: null } });
+    if (add.length) {
+      const r = await ask({ op: 'walletMany', ids: add.map((c) => c.id) });
+      if (r && r.added) for (const c of add) await ask({ op: 'put', card: { ...c, walletAt: Date.now() } });
+    }
+    if (out.length) toast(`Now remove ${out.map((c) => c.name).join(', ')} in the Wallet app`);
+  } catch (e) { fail(e); }
+  return true;
+}
+
 const masked = (n) => (n && n.replace(/\s+/g, '').length > 6 ? `•••• ${n.replace(/\s+/g, '').slice(-4)}` : n || '');
 
 function tile(c, { big } = {}) {
@@ -44,7 +78,7 @@ function tile(c, { big } = {}) {
     h('div', { class: 'ch-pass-top' },
       c.logo ? h('img', { class: 'ch-pass-logo', src: c.logo, alt: '', loading: 'lazy' }) : h('span', { class: 'ch-pass-icon' }, icon('wallet'))),
     h('div', { class: 'ch-pass-name' }, c.name),
-    big ? null : h('div', { class: 'ch-pass-num' }, masked(c.number)));
+    big ? null : h('div', { class: 'ch-pass-num' }, masked(c.number), c.walletAt ? h('span', { class: 'ch-pass-wallet', title: 'In Apple Wallet' }, icon('wallet')) : null));
 }
 
 export async function renderCards(main) {
@@ -61,6 +95,7 @@ export async function renderCards(main) {
   };
   main.replaceChildren(...page('Cards', h('div', { class: 'ch-page' },
     h('div', { class: 'ch-head' }, h('h1', null, 'Cards'), h('span', { class: 'ch-grow' }),
+      h('button', { type: 'button', class: 'btn', onclick: async () => { if (await chooseWallet(data.cards)) { data = await loadCards(); draw(); } } }, icon('wallet'), 'Wallet'),
       h('button', { type: 'button', class: 'btn primary', onclick: async () => { const c = await editCard(null); if (c) go(`#/cards/${c.id}`); } }, icon('plus'), 'Add card')),
     search, box)));
   try { data = await loadCards(); draw(); } catch (e) { box.replaceChildren(h('p', { class: 'muted' }, e.message)); }
@@ -77,7 +112,10 @@ export async function renderCard(main, { id }) {
   const code = await barcodeSvg(c.barcode, c.code || c.number);
   let showPin = false;
   const pin = h('span');
-  const drawPin = () => pin.replaceChildren(showPin ? c.pin : '••••', h('button', { type: 'button', class: 'btn ghost small', onclick: () => { showPin = !showPin; drawPin(); } }, icon('eye'), showPin ? 'Hide' : 'Show'));
+  const drawPin = () => pin.replaceChildren(showPin ? c.pin : '••••', h('button', { type: 'button', class: 'btn ghost small', onclick: async () => {
+    if (!showPin && !(await unlock(`Show the ${c.name} PIN or password`))) return;
+    showPin = !showPin; drawPin();
+  } }, icon('eye'), showPin ? 'Hide' : 'Show'));
   drawPin();
   const row = (label, value) => (value ? h('div', { class: 'ch-prop' }, h('span', { class: 'muted small' }, label), h('span', null, value)) : null);
   const remind = async () => {
@@ -97,7 +135,7 @@ export async function renderCard(main, { id }) {
   main.replaceChildren(...page(c.name, h('div', { class: 'ch-page ch-card-page' },
     h('div', { class: 'ch-head' }, h('a', { class: 'icon-btn', href: '#/cards', 'aria-label': 'All cards' }, icon('left')), h('h1', null, c.name), h('span', { class: 'ch-grow' }),
       canEdit ? h('button', { type: 'button', class: 'icon-btn', title: 'More', onclick: (e) => menu(e.currentTarget, [
-        { label: 'Edit', icon: 'edit', onclick: async () => { const n = await editCard(c); if (n) renderCard(main, { id }); } },
+        { label: 'Edit', icon: 'edit', onclick: async () => { if (c.pin && !(await unlock(`Edit ${c.name}`))) return; const n = await editCard(c); if (n) renderCard(main, { id }); } },
         { label: 'Copy number', icon: 'copy', onclick: () => navigator.clipboard.writeText(c.number).then(() => toast('Copied')) },
         c.expires && state.me.user.admin && state.me.features.dogear ? { label: 'Remind me before it expires', icon: 'task', onclick: remind } : null,
         'sep',
@@ -229,13 +267,50 @@ export async function editCard(c) {
   const preview = h('div', { class: 'ch-pass-preview' });
   const drawPreview = () => preview.replaceChildren(tile({ ...f, id: 'x', logo: logoBlob ? URL.createObjectURL(logoBlob) : dropLogo ? null : f.logo }, { big: true }));
   const input = (k, attrs = {}) => h('input', { class: 'ch-input', value: f[k] || '', oninput: (e) => { f[k] = e.target.value; drawPreview(); }, ...attrs });
-  const name = input('name', { placeholder: 'Flybuys', required: true });
+  const name = input('name', { placeholder: 'Start typing, like Flybuys or IKEA', required: true, autocomplete: 'off' });
   const number = input('number', { placeholder: 'The number on the card', inputmode: 'text', autocomplete: 'off' });
   const code = input('code', { placeholder: 'Same as the number', autocomplete: 'off' });
-  const type = h('select', { class: 'ch-select', onchange: (e) => { f.barcode = e.target.value; } }, BARCODES.map(([v, l]) => h('option', { value: v, selected: v === f.barcode }, l)));
+  const type = h('select', { class: 'ch-select', onchange: (e) => { f.barcode = e.target.value; drawCode(); } }, BARCODES.map(([v, l]) => h('option', { value: v, selected: v === f.barcode }, l)));
   const bg = colourRow(f.color, (v) => { f.color = v; drawPreview(); });
   const fg = h('select', { class: 'ch-select', onchange: (e) => { f.fg = e.target.value; drawPreview(); } }, [['#ffffff', 'White text'], ['#111111', 'Black text']].map(([v, l]) => h('option', { value: v, selected: v === f.fg }, l)));
   const site = input('website', { placeholder: 'ikea.com.au', inputmode: 'url' });
+  // The barcode as the checkout will see it, redrawn as the number or type changes.
+  const codeBox = h('div', { class: 'ch-scan-panel ch-code-preview' });
+  let codeTurn = 0;
+  const drawCode = async () => {
+    const turn = ++codeTurn;
+    const value = f.code || f.number;
+    let out = null;
+    if (!value) out = h('p', { class: 'muted small' }, 'The barcode shows here once there\'s a number.');
+    else if (f.barcode === 'none') out = h('p', { class: 'muted small' }, 'No barcode: the number shows on its own.');
+    else {
+      try { out = await barcodeSvg(f.barcode, value); } catch { out = null; }
+      if (!out) out = h('p', { class: 'muted small' }, f.barcode === 'pdf417' || f.barcode === 'aztec' ? 'This barcode type only shows in Apple Wallet.' : 'This number can\'t be shown as that barcode type. Try Code 128.');
+    }
+    if (turn === codeTurn) codeBox.replaceChildren(out, value ? h('div', { class: 'ch-scan-num' }, value) : '');
+  };
+  number.addEventListener('input', drawCode);
+  code.addEventListener('input', drawCode);
+  let scanned = false;
+  // Type a store's name: pick it to fill in the website, colours, barcode type and logo.
+  const sugg = h('div', { class: 'ch-store-sugg' });
+  const pickStore = async (st) => {
+    sugg.replaceChildren();
+    f.name = st.name; name.value = st.name;
+    f.website = st.website; site.value = st.site;
+    f.color = st.color; bg.set(st.color);
+    if (![...fg.options].some((o) => o.value === st.fg)) fg.append(h('option', { value: st.fg }, 'Brand text colour'));
+    f.fg = st.fg; fg.value = st.fg;
+    if (!scanned) { f.barcode = st.barcode; type.value = st.barcode; }
+    drawPreview(); drawCode();
+    if (!logoBlob && !(c && c.logo)) autoLogo(st.site);
+  };
+  const drawSugg = () => {
+    const found = matchStores(name.value);
+    sugg.replaceChildren(...found.filter((st) => st.name !== name.value).map((st) => h('button', { type: 'button', class: 'ch-store-pick', onclick: () => pickStore(st) },
+      h('span', { class: 'ch-wallet-dot', style: { background: st.color } }), h('span', null, st.name), h('span', { class: 'muted small' }, st.site))));
+  };
+  name.addEventListener('input', drawSugg);
   const stores = h('span', { class: 'muted small' });
   const drawStores = () => { stores.textContent = f.locations.length ? f.locations.map((l) => l.name).join(', ') : 'None'; };
   drawStores();
@@ -261,11 +336,27 @@ export async function editCard(c) {
     } catch (e) { fail(e); }
   };
 
+  // The store's logo, picked for you (the first one that loads); "Find the logo" picks by hand.
+  const autoLogo = async (siteName) => {
+    try {
+      const r = await api('GET', `/api/v1/cards-logos?site=${encodeURIComponent(siteName)}`);
+      for (const u of r.icons.slice(0, 4)) {
+        const res = await api('GET', `/api/v1/cards-logo?u=${encodeURIComponent(u)}`, undefined, { raw: true }).catch(() => null);
+        if (!res || !res.ok) continue;
+        if (logoBlob) return; // picked by hand meanwhile
+        await useLogo(await res.blob());
+        return;
+      }
+    } catch { /* the logo is optional */ }
+  };
+
   drawPreview();
+  drawCode();
   const content = h('div', { class: 'ch-card-edit' },
     preview,
-    h('div', { class: 'ch-row' }, h('button', { type: 'button', class: 'btn', onclick: async () => { const r = await scan(); if (r) { f.number = r.value; f.code = ''; f.barcode = r.type; number.value = r.value; code.value = ''; type.value = r.type; drawPreview(); } } }, icon('scan'), 'Scan the barcode')),
-    h('label', { class: 'field' }, 'Name', name),
+    codeBox,
+    h('div', { class: 'ch-row' }, h('button', { type: 'button', class: 'btn', onclick: async () => { const r = await scan(); if (r) { scanned = true; f.number = r.value; f.code = ''; f.barcode = r.type; number.value = r.value; code.value = ''; type.value = r.type; drawPreview(); drawCode(); } } }, icon('scan'), 'Scan the barcode')),
+    h('label', { class: 'field' }, 'Store or card name', name), sugg,
     h('label', { class: 'field' }, 'Card number', number),
     h('div', { class: 'ch-grid2' }, h('label', { class: 'field' }, 'Barcode', type), h('label', { class: 'field' }, 'Barcode holds (if different)', code)),
     h('div', { class: 'field' }, 'Colour', bg, fg),
@@ -275,7 +366,7 @@ export async function editCard(c) {
       h('button', { type: 'button', class: 'btn small', onclick: async () => { const file = await pickFile('image/*'); if (file) useLogo(file); } }, icon('upload'), 'Upload a logo'),
       f.logo ? h('button', { type: 'button', class: 'btn ghost small', onclick: () => { dropLogo = true; logoBlob = null; drawPreview(); } }, 'No logo') : null),
     h('div', { class: 'ch-grid2' }, h('label', { class: 'field' }, 'Name on the card', input('member')), h('label', { class: 'field' }, 'Expires', h('input', { class: 'ch-input', type: 'date', value: f.expires || '', onchange: (e) => { f.expires = e.target.value || null; } }))),
-    h('label', { class: 'field' }, 'PIN or password (hidden until you tap Show)', input('pin', { autocomplete: 'off' })),
+    h('label', { class: 'field' }, 'PIN or password (Face ID to see it)', input('pin', { autocomplete: 'off' })),
     h('label', { class: 'field' }, 'Notes', h('textarea', { rows: 3, oninput: (e) => { f.notes = e.target.value; } }, f.notes || '')),
     h('div', { class: 'field' }, 'Stores (lock screen reminders)', h('div', { class: 'ch-row' }, stores, h('button', { type: 'button', class: 'btn small', onclick: async () => { const l = await findStores(f.name, f.locations); if (l) { f.locations = l; drawStores(); } } }, icon('pin'), 'Choose stores'))));
   const ok = await dialog(c ? 'Edit card' : 'Add a card', content, [{ label: 'Cancel', value: null }, { label: c ? 'Save' : 'Add', primary: true, value: true, check: () => { if (!f.name.trim()) { toast('Give the card a name'); return false; } return true; } }], { wide: true });
