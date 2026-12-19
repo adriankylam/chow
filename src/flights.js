@@ -12,6 +12,7 @@ import { json, error } from './lib/http.js';
 import { newId, parseJSON } from './db.js';
 import { body, clean, text, num, int, need, pickHousehold, DAY_RE, sha256, token } from './util.js';
 import { siteOrigin } from './origin.js';
+import { tally } from './travel.js';
 
 export const SEAT_CLASSES = ['economy', 'economy+', 'business', 'first', 'private'];
 export const SEATS = ['window', 'middle', 'aisle', 'pilot', 'copilot', 'jumpseat', 'other'];
@@ -353,8 +354,21 @@ async function householdFlights(env, household) {
 
 // ---------- Outside lookups ----------
 
-async function getJSON(url, headers = {}) {
+// A paid-plan lookup (AeroDataBox through RapidAPI) that reached RapidAPI: one more in this
+// month's count, and the plan's limit / what's left as RapidAPI reports them, for Kennel.
+export async function countLookup(env, url, headers) {
+  if (!String(url).includes('aerodatabox.p.rapidapi.com')) return;
+  await tally(env, url);
+  const limit = Number(headers.get('x-ratelimit-requests-limit'));
+  const remaining = Number(headers.get('x-ratelimit-requests-remaining'));
+  if (!env.DB || !Number.isFinite(limit) || !limit || !headers.get('x-ratelimit-requests-remaining')) return;
+  const v = JSON.stringify({ limit, remaining: Number.isFinite(remaining) ? remaining : null, at: Date.now() });
+  await env.DB.prepare("INSERT INTO meta (key, value) VALUES ('adb:quota', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(v).run().catch(() => null);
+}
+
+async function getJSON(url, headers = {}, env = null) {
   const res = await fetch(url, { headers: { accept: 'application/json', ...UA, ...headers }, cf: { cacheTtl: 3600, cacheEverything: true } });
+  if (env && res.headers.get('cf-cache-status') !== 'HIT') await countLookup(env, url, res.headers);
   if (res.status === 404) return null;
   if (!res.ok) throw new Error(`${new URL(url).hostname} answered ${res.status}`);
   return res.json();
@@ -365,7 +379,7 @@ export async function lookupFlight(env, no, day) {
   const flightNo = clean(no, 10).toUpperCase().replace(/\s+/g, '');
   if (!/^[A-Z0-9]{2,3}\d{1,5}[A-Z]?$/.test(flightNo)) return { error: 'Type a flight number like QF35' };
   if (env.AERODATABOX_KEY && DAY_RE.test(day || '')) {
-    const list = await getJSON(`https://aerodatabox.p.rapidapi.com/flights/number/${flightNo}/${day}?withAircraftImage=false&withLocation=false`, { 'x-rapidapi-key': env.AERODATABOX_KEY, 'x-rapidapi-host': 'aerodatabox.p.rapidapi.com' });
+    const list = await getJSON(`https://aerodatabox.p.rapidapi.com/flights/number/${flightNo}/${day}?withAircraftImage=false&withLocation=false`, { 'x-rapidapi-key': env.AERODATABOX_KEY, 'x-rapidapi-host': 'aerodatabox.p.rapidapi.com' }, env);
     const ap = (x) => (x && x.airport ? { icao: x.airport.icao, iata: x.airport.iata, name: x.airport.name, city: x.airport.municipalityName, country: x.airport.countryCode, lat: x.airport.location && x.airport.location.lat, lng: x.airport.location && x.airport.location.lon, tz: x.airport.timeZone } : null);
     const t = (x) => (x ? (x.utc || '').replace(' ', 'T').replace(/Z?$/, 'Z') : null);
     return {

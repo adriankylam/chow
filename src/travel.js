@@ -28,6 +28,7 @@ export function skuOf(url) {
   if (u.includes('tile.googleapis.com')) return 'tiles';
   if (u.includes('maps.googleapis.com/maps/api/staticmap')) return 'static_maps';
   if (u.includes('timetableapi.ptv.vic.gov.au')) return 'ptv';
+  if (u.includes('aerodatabox.p.rapidapi.com')) return 'aerodatabox';
   return null;
 }
 export function tally(env, url, n = 1) {
@@ -610,5 +611,13 @@ export async function usage(env, month = new Date().toISOString().slice(0, 7)) {
   const rows = (await env.DB.prepare('SELECT key, value FROM meta WHERE key LIKE ?').bind(`use:${month}:%`).all()).results;
   const used = Object.fromEntries(rows.map((r) => [r.key.split(':')[2], Number(r.value) || 0]));
   const skus = Object.keys(FREE_CAPS).map((k) => ({ sku: k, used: used[k] || 0, free: FREE_CAPS[k], pct: Math.round((100 * (used[k] || 0)) / FREE_CAPS[k]) }));
-  return { month, google: skus, ptv: used.ptv || 0, maps: !!env.GOOGLE_MAPS_KEY };
+  // AeroDataBox (flight times, through RapidAPI): our own count this month, plus the plan's
+  // limit and what's left as RapidAPI last reported them (meta adb:quota).
+  let quota = null;
+  if (env.AERODATABOX_KEY) {
+    const q = await env.DB.prepare("SELECT value FROM meta WHERE key = 'adb:quota'").first().catch(() => null);
+    try { quota = q ? JSON.parse(q.value) : null; } catch { quota = null; }
+  }
+  const flights = env.AERODATABOX_KEY ? { used: used.aerodatabox || 0, limit: quota && quota.limit, remaining: quota && quota.remaining, at: quota && quota.at } : null;
+  return { month, google: skus, ptv: used.ptv || 0, maps: !!env.GOOGLE_MAPS_KEY, flights };
 }
