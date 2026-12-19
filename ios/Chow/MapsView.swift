@@ -733,8 +733,21 @@ private struct TripSheet: View {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack {
                             ForEach(Chip.along, id: \.self) { c in
-                                Button { Task { await model.searchAlong(c) } } label: { Label(c.title, systemImage: c.icon).font(.subheadline) }.buttonStyle(.bordered)
+                                Button { Task { await model.searchAlong(c) } } label: { Label(c.title, systemImage: c.icon).font(.subheadline) }
+                                    .buttonStyle(.bordered).tint(model.alongChip == c.title ? .teal : .gray)
                             }
+                        }
+                    }
+                    if model.alongBusy { HStack { ProgressView(); Text("Looking along the route…").foregroundStyle(.secondary) } }
+                    ForEach(model.alongList) { p in
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(p.name).font(.subheadline.weight(.semibold)).lineLimit(1)
+                                let sub = [p.rating.map { String(format: "%.1f★", $0) }, p.openNow.map { $0 ? "Open" : "Closed" }, p.address.isEmpty ? nil : p.address].compactMap { $0 }.joined(separator: " · ")
+                                if !sub.isEmpty { Text(sub).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                            }
+                            Spacer()
+                            Button { model.addStop(p) } label: { Label("Add", systemImage: "plus") }.buttonStyle(.borderedProminent).tint(.teal)
                         }
                     }
                 }
@@ -907,6 +920,25 @@ final class Here: NSObject, ObservableObject, CLLocationManagerDelegate {
 
 /// Google's encoded polyline.
 enum Polyline {
+    /// Coordinates -> Google's encoded polyline (5 decimal places).
+    static func encode(_ pts: [CLLocationCoordinate2D]) -> String {
+        var out = ""
+        var lastLat = 0, lastLng = 0
+        func put(_ v: Int) {
+            var x = v < 0 ? ~(v << 1) : (v << 1)
+            while x >= 0x20 {
+                out.unicodeScalars.append(UnicodeScalar(UInt8((0x20 | (x & 0x1f)) + 63)))
+                x >>= 5
+            }
+            out.unicodeScalars.append(UnicodeScalar(UInt8(x + 63)))
+        }
+        for p in pts {
+            let lat = Int((p.latitude * 1e5).rounded()), lng = Int((p.longitude * 1e5).rounded())
+            put(lat - lastLat); put(lng - lastLng)
+            lastLat = lat; lastLng = lng
+        }
+        return out
+    }
     static func decode(_ s: String) -> [CLLocationCoordinate2D] {
         var out: [CLLocationCoordinate2D] = []
         let bytes = Array(s.utf8)

@@ -162,5 +162,11 @@ extension APIClient {
 
     func stopLive(_ token: String) async throws { _ = try await request("DELETE", "live/\(token)") }
 
+    /// Google's search along a route (encoded polyline), through Satchel.
+    func searchAlong(_ q: String, polyline: String) async throws -> [FoundPlace] {
+        struct Found: Decodable { let places: [FoundPlace] }
+        return try decode(Found.self, try await request("POST", "travel/places/along", body: ["q": q, "polyline": polyline])).places
+    }
+
     func renamePlace(_ id: String, name: String) async throws { _ = try await request("PUT", "places/\(id)", body: ["name": name]) }
 }

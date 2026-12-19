@@ -98,6 +98,10 @@ final class MapsModel: ObservableObject {
     @Published var results: [Place] = []
     /// The results are places along the route: tapping one adds it as a stop.
     @Published var alongResults = false
+    /// The list under "Along the way" in the directions sheet (tap Add to make one a stop).
+    @Published var alongList: [Place] = []
+    @Published var alongChip: String?
+    @Published var alongBusy = false
     @Published var saved: [SavedPlace] = []
     @Published var selected: Place?
     @Published var problem: String?
@@ -227,25 +231,49 @@ final class MapsModel: ObservableObject {
         return moved > size * 0.35 || abs(a.span.latitudeDelta - b.span.latitudeDelta) > a.span.latitudeDelta * 0.6
     }
 
-    /// Places near the route: Apple's search across the route's area, kept if within 600 m of it.
+    /// Places along the route: Google's search along the route (through Satchel), or if that
+    /// isn't available, Apple's search around points spread along it. Kept if within 800 m.
     func searchAlong(_ chip: Chip) async {
         let line = legs.isEmpty ? transitLine : legs.flatMap { coords($0.polyline) }
         guard line.count > 1 else { return }
-        let rect = legs.isEmpty ? MKPolyline(coordinates: line, count: line.count).boundingMapRect : legs.map(\.polyline.boundingMapRect).reduce(MKMapRect.null) { $0.union($1) }
-        let req = MKLocalSearch.Request()
-        req.naturalLanguageQuery = chip.query
-        req.region = MKCoordinateRegion(rect.insetBy(dx: -2000, dy: -2000))
+        alongChip = chip.title
+        alongBusy = true
+        defer { alongBusy = false }
+        problem = nil
+        var found: [Place] = []
+        // Google: the route as an encoded polyline, thinned to keep the request small.
+        let step = max(1, line.count / 300)
+        let thin = stride(from: 0, to: line.count, by: step).map { line[$0] } + [line[line.count - 1]]
+        if let api, let places = try? await api.searchAlong(chip.query, polyline: Polyline.encode(thin)) {
+            found = places.filter { $0.lat != nil }.map(Place.init)
+        }
+        if found.isEmpty {
+            // Apple: up to 8 searches around points along the route.
+            let n = min(8, max(2, line.count / 50))
+            var seen = Set<String>()
+            for k in 0..<n {
+                let c = line[min(line.count - 1, k * (line.count - 1) / max(1, n - 1))]
+                let req = MKLocalSearch.Request()
+                req.naturalLanguageQuery = chip.query
+                req.resultTypes = .pointOfInterest
+                req.region = MKCoordinateRegion(center: c, latitudinalMeters: 4000, longitudinalMeters: 4000)
+                guard let items = try? await MKLocalSearch(request: req).start().mapItems else { continue }
+                for item in items {
+                    let key = "\(item.name ?? "")\(Int(item.placemark.coordinate.latitude * 1e4))"
+                    if seen.insert(key).inserted { found.append(Place(item)) }
+                }
+            }
+        }
         let sample = stride(from: 0, to: line.count, by: max(1, line.count / 400)).map { CLLocation(latitude: line[$0].latitude, longitude: line[$0].longitude) }
-        do {
-            let items = try await MKLocalSearch(request: req).start().mapItems
-            results = items.filter { item in
-                let at = CLLocation(latitude: item.placemark.coordinate.latitude, longitude: item.placemark.coordinate.longitude)
-                return sample.contains { $0.distance(from: at) < 600 }
-            }.map(Place.init)
-            lastQuery = ""
-            alongResults = true
-            if results.isEmpty { problem = "No \(chip.title.lowercased()) close to this route." }
-        } catch { problem = "No \(chip.title.lowercased()) close to this route." }
+        found = found.filter { p in
+            let at = CLLocation(latitude: p.coordinate.latitude, longitude: p.coordinate.longitude)
+            return sample.contains { $0.distance(from: at) < 800 }
+        }
+        alongList = Array(found.prefix(15))
+        results = alongList
+        lastQuery = ""
+        alongResults = true
+        if alongList.isEmpty { problem = "No \(chip.title.lowercased()) close to this route." }
     }
 
     // MARK: Directions
@@ -317,7 +345,7 @@ final class MapsModel: ObservableObject {
         t.stops.insert(p, at: max(0, t.stops.count - 1))
         trip = t
         selected = nil
-        if alongResults { results.removeAll { $0.id == p.id } }
+        if alongResults { results.removeAll { $0.id == p.id }; alongList.removeAll { $0.id == p.id } }
         Task { await route() }
     }
 
@@ -335,7 +363,7 @@ final class MapsModel: ObservableObject {
         Task { await route() }
     }
 
-    func endTrip() { alongResults = false; trip = nil; legs = []; alternatives = []; transit = []; transitLine = []; parkRide = [] }
+    func endTrip() { alongResults = false; alongList = []; alongChip = nil; trip = nil; legs = []; alternatives = []; transit = []; transitLine = []; parkRide = [] }
 
     /// Drive to a train station, park, then the train (PTV stations, Google times).
     func findParkRide() async {
